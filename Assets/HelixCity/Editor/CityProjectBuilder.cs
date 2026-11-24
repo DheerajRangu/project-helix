@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using HelixCity;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+public static class CityProjectBuilder
+{
+    const string Root="Assets/HelixCity/";
+    static Material asphalt, concrete, trim, accent, grass, metal;
+    static readonly List<EditorBuildSettingsScene> buildScenes=new List<EditorBuildSettingsScene>();
+    static Material Mat(string name, Color color, string shader="Universal Render Pipeline/Lit")
+    {
+        string path=Root+"Art/Materials/"+name+".mat";
+        var mat=AssetDatabase.LoadAssetAtPath<Material>(path);
+        if(!mat) { mat=new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(mat,path); }
+        if(mat.shader.name != shader) mat.shader=Shader.Find(shader);
+        if(mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor",color); mat.enableInstancing=true; return mat;
+    }
+    [MenuItem("Helix/Generate Downtown (replaces generated scenes)")]
+    public static void Generate()
+    {
+        if(EditorApplication.isPlaying) throw new InvalidOperationException("Stop play mode before generating.");
+        if(!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        Directory.CreateDirectory(Root+"Art/Materials"); Directory.CreateDirectory(Root+"Prefabs/Buildings");
+        Directory.CreateDirectory(Root+"Scenes/Sectors");
+        AssetDatabase.Refresh();
+        var config=AssetDatabase.LoadAssetAtPath<WorldConfiguration>(Root+"Settings/World.asset");
+        if(!config) { config=ScriptableObject.CreateInstance<WorldConfiguration>(); AssetDatabase.CreateAsset(config,Root+"Settings/World.asset"); }
+        var plots=CityLayout.Create(config.seed); var errors=CityLayout.Validate(plots);
+        if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
+        ConfigurePipeline();
+        asphalt=UrbanMat("Asphalt", new Color(.21f,.22f,.23f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
+        concrete=UrbanMat("Concrete", new Color(.66f,.63f,.57f), "Paving", new Vector2(3.2f,3.2f), .27f);
+        trim=Mat("Structural steel",new Color(.18f,.21f,.23f));
+        var glazing=new[] {
+            Mat("Facade Atlantic",new Color(.23f,.37f,.43f),"Helix/Facade"),
+            Mat("Facade pewter",new Color(.36f,.37f,.35f),"Helix/Facade"),
+            Mat("Facade blue hour",new Color(.24f,.31f,.41f),"Helix/Facade"),
+            Mat("Facade champagne",new Color(.44f,.37f,.29f),"Helix/Facade")
+        };
+        accent=Mat("Helix copper",new Color(.77f,.24f,.09f)); grass=Mat("Park",new Color(.18f,.29f,.14f)); metal=Mat("Metal",new Color(.28f,.32f,.34f));
+        var white=Mat("Markings",new Color(.85f,.83f,.68f)); var brick=UrbanMat("Brick",new Color(.53f,.30f,.24f),"Brick",new Vector2(2.0f,1.45f),.18f);
+        var shopEnamel = new[] {
+            Mat("Orris forest green enamel", new Color(.22f,.40f,.29f)),
+            Mat("Switchback oxblood enamel", new Color(.53f,.17f,.13f)),
+            Mat("Quay Market navy enamel", new Color(.19f,.31f,.43f))
+        };
+        var signalRed=SignalMaterial("Signal red",new Color(.34f,.04f,.03f));
+        var signalAmber=SignalMaterial("Signal amber",new Color(.35f,.17f,.025f));
+        var signalGreen=SignalMaterial("Signal green",new Color(.025f,.31f,.06f));
+        var bootstrap=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+        bootstrap.name="Downtown"; buildScenes.Clear();
+        var world=new GameObject("Retained world foundation").transform;
+        var ocean=Geometry.Box("Ocean",world,new Vector3(0,-3,0),new Vector3(1800,.3f,1800),Mat("Estuary water",new Color(.04f,.18f,.23f),"Helix/Estuary Water"),false);
+        MarkStatic(ocean); ocean.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Water;
+        var platform=Geometry.Box("Coastal platform",world,new Vector3(0,-2,0),new Vector3(400,4,400),concrete);
+        MarkStatic(platform); platform.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Ground;
+        var bank = Mat("Estuary grass bank", new Color(.35f,.39f,.24f));
+        var riprap = UrbanMat("Estuary riprap", new Color(.43f,.41f,.37f), "Asphalt", new Vector2(2.7f,2.7f), .13f);
+        var sand = Mat("Estuary wet sand", new Color(.52f,.44f,.32f));
+        MarkStatic(EstuaryCoastMesh.Place(world, bank, riprap, sand));
+        RenderSettings.skybox=Mat("Estuary sky",Color.white,"Helix/Estuary Sky");
+        Roads(world,white,signalRed,signalAmber,signalGreen);
+        AddPlazaStreet(world, white);
+        Geometry.Box("Liberty pocket park",world,new Vector3(-120,.12f,-120),new Vector3(91,.24f,91),grass);
+        Geometry.Box("Park walk east",world,new Vector3(-120,.26f,-120),new Vector3(91,.08f,4),concrete);
+        Geometry.Box("Park walk north",world,new Vector3(-120,.26f,-120),new Vector3(4,.08f,91),concrete);
+        for(int x=-1;x<=1;x+=2) for(int z=-1;z<=1;z+=2) for(int k=0;k<3;k++)
+            Tree(world,new Vector3(-120+x*(18+k*9),0,-120+z*24));
+        Geometry.Box("Tower plaza",world,new Vector3(0,.1f,0),new Vector3(91,.2f,91),concrete);
+        WaterfrontDressing.Place(world, concrete, metal, Mat("Weathered timber",new Color(.39f,.25f,.14f)), grass);
+        var sun=new GameObject("Sun").AddComponent<Light>(); sun.type=LightType.Directional; sun.shadows=LightShadows.Soft;
+        RenderSettings.ambientMode=AmbientMode.Flat;
+        var player=new GameObject("Explorer"); player.transform.position=new Vector3(0,3,-52);
+        var cc=player.AddComponent<CharacterController>(); cc.height=1.8f; cc.center=Vector3.up*.9f; cc.radius=.32f; cc.stepOffset=.3f;
+        var input=player.AddComponent<MobileInputController>(); var movement=player.AddComponent<PlayerExplorationController>(); movement.configuration=config;
+        new HelixCity.EditorArt.PopulationArt().Explorer(player.transform);
+        var cam=new GameObject("Main Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=900; cam.fieldOfView=65; cam.clearFlags=CameraClearFlags.Skybox; cam.gameObject.AddComponent<AudioListener>();
+        var cameraController=cam.gameObject.AddComponent<ThirdPersonCameraController>(); cameraController.target=player.transform; cameraController.input=input; movement.cameraRig=cam.transform;
+        var env=new GameObject("Environment").AddComponent<EnvironmentController>(); env.sun=sun; env.configuration=config;
+        env.plazaLights=world.Find("Switchback Street streetscape").GetComponentsInChildren<Light>();
+        Population(world,config);
+        var streaming=new GameObject("Sector streaming").AddComponent<ChunkStreamingController>(); streaming.player=player.transform; streaming.configuration=config;
+        var hud=new GameObject("Navigation and development controls").AddComponent<CityHUD>(); hud.player=movement; hud.environment=env; hud.streaming=streaming; hud.configuration=config;
+        string bootstrapPath=Root+"Scenes/Downtown.unity";
+        EditorSceneManager.SaveScene(bootstrap,bootstrapPath); buildScenes.Add(new EditorBuildSettingsScene(bootstrapPath,true));
+        var refs=new List<SectorReference>();
+        for(int sx=0;sx<4;sx++) for(int sz=0;sz<4;sz++)
+        {
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            string name=$"Sector_{sx}_{sz}"; var sector=new GameObject(name);
+            SceneManager.MoveGameObjectToScene(sector,scene);
+            for(int i=0;i<plots.Count;i++)
+            {
+                var p=plots[i];
+                if(Mathf.Clamp(Mathf.FloorToInt((p.center.x+200)/100),0,3)!=sx || Mathf.Clamp(Mathf.FloorToInt((p.center.z+200)/100),0,3)!=sz) continue;
+                var building=ModularBuildingGenerator.Create(p,p.style==0?brick:trim,metal,glazing[p.variant%glazing.Length],p.shop?shopEnamel[p.variant]:accent);
+                MarkStatic(building);
+                SceneManager.MoveGameObjectToScene(building,scene); building.transform.SetParent(sector.transform,true);
+                PrefabUtility.SaveAsPrefabAssetAndConnect(building,Root+$"Prefabs/Buildings/Building_{i:00}.prefab",InteractionMode.AutomatedAction);
+            }
+            string path=Root+"Scenes/Sectors/"+name+".unity"; EditorSceneManager.SaveScene(scene,path); EditorSceneManager.CloseScene(scene,true);
+            buildScenes.Add(new EditorBuildSettingsScene(path,true)); refs.Add(new SectorReference { scene=name,center=new Vector3(-150+sx*100,0,-150+sz*100) });
+        }
+        streaming.sectors=refs.ToArray();
+        EditorSceneManager.MarkSceneDirty(bootstrap); EditorSceneManager.SaveScene(bootstrap);
+        EditorBuildSettings.scenes=buildScenes.ToArray();
+        PlayerSettings.companyName="Helix Studio"; PlayerSettings.productName="Helix City";
+        PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.helix.city");
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS,"com.helix.city");
+        File.WriteAllText("Assets/HelixCity/Documentation/GenerationReport.txt",$"Seed {config.seed}\nBuildings {plots.Count}\nSectors {refs.Count}\nLayout errors {errors.Count}\nGenerated {DateTime.UtcNow:u}\nRuntime/device validation still required.\n");
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        EnableInputSystem();
+        Debug.Log("HELIX: Generated Downtown. Open Downtown scene and press Play. Run Helix/Validate Generated Project next.");
+    }
+    static void ConfigurePipeline()
+    {
+        string rendererPath=Root+"Settings/MobileRenderer.asset", pipelinePath=Root+"Settings/MobileURP.asset";
+        var renderer=AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
+        if(!renderer) { renderer=ScriptableObject.CreateInstance<UniversalRendererData>(); AssetDatabase.CreateAsset(renderer,rendererPath); }
+        var pipeline=AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(pipelinePath);
+        if(!pipeline)
+        {
+            pipeline=UniversalRenderPipelineAsset.Create(renderer);
+            AssetDatabase.CreateAsset(pipeline,pipelinePath);
+        }
+        else
+        {
+            var serialized=new SerializedObject(pipeline);
+            var renderers=serialized.FindProperty("m_RendererDataList");
+            if(renderers==null) throw new InvalidOperationException("URP renderer list is unavailable.");
+            renderers.arraySize=1;
+            renderers.GetArrayElementAtIndex(0).objectReferenceValue=renderer;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+        pipeline.msaaSampleCount=2; pipeline.shadowDistance=65;
+        GraphicsSettings.defaultRenderPipeline=pipeline; QualitySettings.renderPipeline=pipeline;
+    }
+    static void MarkStatic(GameObject root)
+    {
+        const StaticEditorFlags flags = StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic;
+        foreach (var item in root.GetComponentsInChildren<Transform>(true))
+            GameObjectUtility.SetStaticEditorFlags(item.gameObject, flags);
+    }
+
+    static void EnableInputSystem()
+    {
+        var settings=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+        if(settings.Length==0) throw new InvalidOperationException("Project settings asset is unavailable.");
+        var serialized=new SerializedObject(settings[0]);
+        var active=serialized.FindProperty("activeInputHandler");
+        if(active==null) throw new InvalidOperationException("Unity Input System setting is unavailable.");
+        active.intValue=1;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static Material UrbanMat(string name, Color color, string tile, Vector2 metres, float smoothness)
+    {
+        var material = Mat(name, color, "Helix/Urban Surface");
+        UrbanMaterialTiles.Apply(material, tile, metres, smoothness);
+        return material;
+    }
+
+    static void Roads(Transform parent,Material white,Material signalRed,Material signalAmber,Material signalGreen)
+    {
+        // The north–south strips own the intersections. East–west strips meet their edges.
+        foreach (float road in WorldConfiguration.Roads)
+        {
+            MarkStatic(Geometry.Box("North–south carriageway", parent, new Vector3(road, .015f, 0),
+                new Vector3(20, .03f, 380), asphalt));
+            for (int segment = 0; segment < 3; segment++)
+                MarkStatic(Geometry.Box("East–west carriageway", parent,
+                    new Vector3(-120 + segment * 120, .015f, road), new Vector3(100, .03f, 20), asphalt));
+        }
+        var yellow = Mat("Centre line paint", new Color(.86f,.58f,.13f));
+        for(int x=0;x<3;x++) for(int z=0;z<3;z++)
+            MarkStatic(Geometry.Box("Continuous block sidewalk",parent,new Vector3(-120+x*120,.1f,-120+z*120),new Vector3(100,.2f,100),concrete));
+        foreach(float r in WorldConfiguration.Roads)
+        {
+            for(float t=-175;t<=175;t+=5)
+            {
+                bool intersection=false; foreach(float cross in WorldConfiguration.Roads) if(Mathf.Abs(t-cross)<13) intersection=true;
+                if(intersection) continue;
+                MarkStatic(Geometry.Box("Lane dash",parent,new Vector3(r,.045f,t),new Vector3(.16f,.015f,2.6f),yellow,false));
+                MarkStatic(Geometry.Box("Lane dash",parent,new Vector3(t,.045f,r),new Vector3(2.6f,.015f,.16f),yellow,false));
+            }
+            foreach(float s in WorldConfiguration.Roads)
+            {
+                for(int stripe=-3;stripe<=3;stripe++) for(int side=-1;side<=1;side+=2)
+                {
+                    MarkStatic(Geometry.Box("Crosswalk",parent,new Vector3(r+stripe*1.3f,.05f,s+side*8),new Vector3(.65f,.02f,2.5f),white,false));
+                    MarkStatic(Geometry.Box("Crosswalk",parent,new Vector3(r+side*8,.05f,s+stripe*1.3f),new Vector3(2.5f,.02f,.65f),white,false));
+                }
+                for(int side=-1;side<=1;side+=2)
+                {
+                    MarkStatic(Geometry.Box("Signal mast",parent,new Vector3(r+side*11,2.5f,s+side*11),new Vector3(.18f,5,.18f),metal));
+                    for(int axis=0;axis<2;axis++)
+                    {
+                        var head=Geometry.Box("Traffic signal head",parent,new Vector3(r+side*11+axis*.5f,4.8f,s+side*11),new Vector3(.55f,1.25f,.48f),metal,false);
+                        var signal=head.AddComponent<TrafficSignalController>(); signal.northSouth=axis==0;
+                        signal.redLamp=SignalLens(head.transform,"Red lens",.36f,signalRed);
+                        signal.amberLamp=SignalLens(head.transform,"Amber lens",0,signalAmber);
+                        signal.greenLamp=SignalLens(head.transform,"Green lens",-.36f,signalGreen);
+                    }
+                }
+            }
+            for(float t=-150;t<=150;t+=60)
+            {
+                MarkStatic(Geometry.Box("Streetlight",parent,new Vector3(r+11,3,t),new Vector3(.18f,6,.18f),metal));
+                MarkStatic(Geometry.Box("Lamp head",parent,new Vector3(r+10,6,t),new Vector3(2,.2f,.6f),white,false));
+                // Emissive looking geometry only: no per-prop dynamic lights.
+            }
+        }
+    }
+    static void AddPlazaStreet(Transform parent, Material white)
+    {
+        var curb = UrbanMat("Plaza granite curb", new Color(.52f,.52f,.48f), "Paving", new Vector2(4,4), .26f);
+        var patch = UrbanMat("Repaired asphalt", new Color(.145f,.15f,.15f), "Asphalt", new Vector2(1.4f,1.4f), .13f);
+        var dark = Mat("Street cast iron", new Color(.13f,.16f,.17f));
+        var timber = Mat("Street oiled wood", new Color(.38f,.22f,.11f));
+        var soil = Mat("Planter soil", new Color(.24f,.16f,.10f));
+        var foliage = Mat("Plaza tree leaves", new Color(.21f,.34f,.13f));
+        var foliageLight = Mat("Plaza tree tips", new Color(.35f,.46f,.19f));
+        var lamp = SignalMaterial("Warm plaza diffuser", new Color(.9f,.68f,.41f));
+        lamp.SetColor("_EmissionColor", new Color(.75f,.40f,.15f));
+
+        var street = new GameObject("Switchback Street streetscape").transform;
+        street.SetParent(parent, false);
+        PlazaStreetDressing.Place(street, white, curb, patch, dark, timber, soil, foliage, foliageLight, lamp);
+        MarkStatic(street.gameObject);
+    }
+
+    static Material SignalMaterial(string name,Color color)
+    {
+        var material=Mat(name,color);
+        material.EnableKeyword("_EMISSION");
+        material.SetColor("_EmissionColor",Color.black);
+        return material;
+    }
+
+    static Renderer SignalLens(Transform head,string name,float vertical,Material material)
+    {
+        var lens=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        lens.name=name;
+        lens.transform.SetParent(head,false);
+        lens.transform.localPosition=new Vector3(0,vertical,.253f);
+        lens.transform.localScale=new Vector3(.29f,.29f,.11f);
+        UnityEngine.Object.DestroyImmediate(lens.GetComponent<Collider>());
+        lens.GetComponent<Renderer>().sharedMaterial=material;
+        return lens.GetComponent<Renderer>();
+    }
+
+    static void Tree(Transform parent,Vector3 p)
+    {
+        Geometry.Box("Tree trunk",parent,p+Vector3.up*2,new Vector3(.45f,4,.45f),trim);
+        var crown=GameObject.CreatePrimitive(PrimitiveType.Sphere); crown.name="Procedural canopy"; crown.transform.SetParent(parent,false); crown.transform.localPosition=p+Vector3.up*5; crown.transform.localScale=new Vector3(5,5,5); crown.GetComponent<Renderer>().sharedMaterial=grass; UnityEngine.Object.DestroyImmediate(crown.GetComponent<Collider>());
+    }
+    static void Population(Transform parent,WorldConfiguration config)
+    {
+        new HelixCity.EditorArt.PopulationArt().Populate(parent,config);
+    }
+    [MenuItem("Helix/Build Android Development APK")]
+    public static void BuildAndroid()
+    {
+        var enabled=new List<string>();
+        foreach(var scene in EditorBuildSettings.scenes) if(scene.enabled) enabled.Add(scene.path);
+        if(enabled.Count==0) throw new InvalidOperationException("Generate Downtown before building.");
+        Directory.CreateDirectory("Builds");
+        if(!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android,BuildTarget.Android))
+            throw new InvalidOperationException("Could not activate the Android build target.");
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
+        EditorUserBuildSettings.buildAppBundle=false;
+        var options=new BuildPlayerOptions
+        {
+            scenes=enabled.ToArray(),
+            locationPathName="Builds/HelixCity-Android.apk",
+            target=BuildTarget.Android,
+            options=BuildOptions.Development | BuildOptions.CompressWithLz4
+        };
+        var report=BuildPipeline.BuildPlayer(options);
+        if(report.summary.result!=BuildResult.Succeeded)
+            throw new InvalidOperationException("Android build failed: "+report.summary.result+". Check the Editor build log.");
+        Debug.Log($"HELIX Android APK built at {options.locationPathName} ({report.summary.totalSize/1048576} MB, {report.summary.totalTime}).");
+    }
+
+    [MenuItem("Helix/Validate Generated Project")]
+    public static void Validate()
+    {
+        var config=AssetDatabase.LoadAssetAtPath<WorldConfiguration>(Root+"Settings/World.asset");
+        if(!config) throw new InvalidOperationException("Generate first");
+        var errors=new List<string>();
+        for(int seed=-50;seed<50;seed++)
+            errors.AddRange(CityLayout.Validate(CityLayout.Create(seed)));
+        var plots=CityLayout.Create(config.seed);
+        var repeated=CityLayout.Create(config.seed);
+        if(plots.Count!=32) errors.Add("Expected 32 reserved building plots, got "+plots.Count);
+        for(int i=0;i<plots.Count;i++)
+            if(plots[i].center!=repeated[i].center || plots[i].size!=repeated[i].size || plots[i].variant!=repeated[i].variant)
+                errors.Add("Seed "+config.seed+" did not reproduce plot "+i);
+        var towerStyles=new HashSet<int>();
+        foreach(var plot in plots) if(!plot.shop && !plot.landmark) towerStyles.Add(plot.variant);
+        if(towerStyles.Count!=9) errors.Add("The slice does not include all nine tower silhouettes.");
+        foreach(var scene in EditorBuildSettings.scenes) if(!File.Exists(scene.path)) errors.Add("Missing scene "+scene.path);
+        var guids=AssetDatabase.FindAssets("t:Prefab",new[]{Root+"Prefabs"});
+        foreach(string guid in guids)
+        {
+            var go=AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+            if(go.GetComponentsInChildren<Collider>().Length==0) errors.Add(go.name+": no collision");
+            foreach(var renderer in go.GetComponentsInChildren<Renderer>()) foreach(var mat in renderer.sharedMaterials)
+                if(!mat || !mat.shader || !mat.shader.isSupported) errors.Add(go.name+": missing/unsupported material");
+        }
+        if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
+        Debug.Log($"HELIX static validation passed: 100 deterministic layouts, {guids.Length} building prefabs and {EditorBuildSettings.scenes.Length} scenes. Play-mode/mobile validation is separate.");
+    }
+}

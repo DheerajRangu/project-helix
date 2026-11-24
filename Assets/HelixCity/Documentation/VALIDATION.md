@@ -1,0 +1,23 @@
+# Acceptance procedure and run record
+
+Record Editor version, package resolution, commit, seed, device/OS and graphics preset with results. Source generation alone is not milestone acceptance.
+
+1. **Compile/import:** open the project, resolve packages, restart for Input System when needed. Require zero compilation errors. Generate twice with seed 17321 and compare saved plot positions, dimensions and sector membership. Run Helix/Validate Generated Project. Repeat with at least 100 seeds in an Editor harness calling CityLayout.Validate. Require 32 nonoverlapping plots per seed and no road/sidewalk intersections.
+2. **Launch:** open Downtown and enter Play. Require all expected near sectors loaded without recurring Console errors. Inspect all nine tower silhouettes and three storefront designs, Helix Tower crown and rooftop collision. Check every road intersection and sidewalk with Scene wireframe and colliders visible. Walk through each storefront door, browse the fitted interiors and climb the exterior stairs onto the shop roofs.
+3. **Movement/camera:** walk, sprint and jump with keyboard and touch; test a wall, corner, roof and camera obstruction. Confirm gravity, grounded jump gating and stable camera. In a release build verify F and the debug panel are disabled. Test simultaneous joystick, look and jump on a device.
+4. **Population:** observe a full 24-second signal cycle and several car loops. Cars must stop before red lights and obstacles without entering plots; document sharp corner turning as current behavior. Observe pedestrian loops around all blocks, verify feet on pavement and no building intersections. Test a stationary player obstructing traffic. NPC avoidance is unfinished.
+5. **Streaming:** travel across each sector boundary, reverse direction, inspect loaded scene counts and ensure hysteresis works. Measure activation spikes. Test flying above rooftops; record missing silhouette/loading defects. Do not accept high-speed traversal until predictive loading and collision safety are reliable.
+6. **Map/save:** compare road/building geometry with minimap at each corner. Place/clear waypoint; verify distance decreases on approach. Zoom and pan. Save, move and reload. Verify ground-safe restore, time, quality, waypoint and rejection of a save from a different seed. Test missing/malformed save files.
+7. **Environment:** scrub time through midnight/noon; inspect sun direction, window emission and visibility. Compare clear/overcast and all quality presets. These are lighting presets, not implemented rain simulation.
+8. **Devices:** choose at least one named low-, mid- and high-tier target. Run a fixed 10-minute walking/traffic route, then a 20-minute thermal soak. Capture CPU/GPU p50/p95 frame time, GC allocation, memory, batches, triangles, scene activation times and temperature/battery trend. Low/medium goal: 33.3 ms; high optional goal: 16.7 ms. No FPS promises until measured.
+
+## Run record — 2026-11-24
+
+- Editor: Unity 6000.0.23f1, arm64 macOS. Project packages resolved and scripts compiled without C# errors.
+- Seed: 17321. Generated 32 building prefabs, 16 additive sectors and 17 enabled scenes. Generation reported zero layout errors.
+- Static checks: passed 100 seeded layout validations, reproducibility for the configured seed, all nine tower variants, prefab collision/material references and all enabled scene files.
+- Play Mode smoke: passed 12 checks. Bootstrap and grounded spawn, streamed landmark and roof collision, player movement and jump, map open/close state, moving vehicle and pedestrian, advancing clock, camera rendering and distant sector load/unload all passed. No runtime errors were recorded. Capture: `Logs/DowntownCamera.png`; machine-readable result: `Logs/DowntownPlaySmoke.json`.
+- Not run: hands-on inspection of every road, storefront, roof and camera obstruction; full 24-second signal observation; save/load walkthrough; touch input on a device; sector-boundary stress route; Android device performance and thermal profiling; iOS testing.
+- Android packaging: Android Build Support, SDK, NDK and OpenJDK installed. After opening the project through Hub to refresh the Editor's local license, the ARM64 IL2CPP development APK built successfully at `Builds/HelixCity-Android.apk` (37 MB; `com.helix.city`; minimum API 23; target API 35). `aapt` metadata inspection, ZIP integrity and `apksigner` v1/v2 verification passed. No phone was attached for install or profiling.
+
+The smoke harness uses an Editor-only input hook for movement and jump because Unity separates Editor input state from Play Mode input state. Keyboard/touch delivery on a real device still needs hands-on confirmation. No performance report is available yet.

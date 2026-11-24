@@ -1,0 +1,222 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using HelixCity;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+// Execute without -quit. A Play session crosses a domain reload, so keep the run
+// request in SessionState until the simulation finishes and the report is on disk.
+[InitializeOnLoad]
+public static class DowntownPlaySmoke
+{
+    const string Pending = "Helix.DowntownPlaySmoke.Pending";
+    const string ScenePath = "Assets/HelixCity/Scenes/Downtown.unity";
+    const string ReportPath = "Logs/DowntownPlaySmoke.json";
+    const string ImagePath = "Logs/DowntownCamera.png";
+
+    [Serializable]
+    sealed class Results
+    {
+        public string unityVersion;
+        public bool passed;
+        public string failure;
+        public List<string> checks = new List<string>();
+        public List<string> errors = new List<string>();
+        public string capture;
+    }
+
+    static Results results;
+    static IEnumerator simulation;
+    static Camera captureCamera;
+    static RenderTexture captureTarget;
+    static double deadline;
+    static int lastFrame;
+    static string stage;
+
+    static DowntownPlaySmoke()
+    {
+        if (SessionState.GetBool(Pending, false)) BeginMonitoring();
+    }
+
+    // Batch only: never replace an interactive user's current scene or shut down their Editor.
+    public static void Run()
+    {
+        if (!Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new InvalidOperationException("Start a separate batch Editor in Edit Mode.");
+
+        Directory.CreateDirectory("Logs");
+        if (File.Exists(ReportPath)) File.Delete(ReportPath);
+        if (File.Exists(ImagePath)) File.Delete(ImagePath);
+        EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        SessionState.SetBool(Pending, true);
+        BeginMonitoring();
+        EditorApplication.EnterPlaymode();
+    }
+
+    static void BeginMonitoring()
+    {
+        results = new Results { unityVersion = Application.unityVersion };
+        stage = "enter Play Mode";
+        deadline = EditorApplication.timeSinceStartup + 180;
+        lastFrame = -1;
+        EditorApplication.update -= Tick;
+        EditorApplication.update += Tick;
+        Application.logMessageReceived -= OnLog;
+        Application.logMessageReceived += OnLog;
+    }
+
+    static void OnLog(string message, string stack, LogType type)
+    {
+        if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+        if (results.errors.Count < 12) results.errors.Add(message + "\n" + stack);
+    }
+
+    static void Tick()
+    {
+        try
+        {
+            if (results.errors.Count > 0) throw new InvalidOperationException("Unity logged an error during " + stage);
+            if (EditorApplication.timeSinceStartup > deadline) throw new TimeoutException("Timed out during " + stage);
+            if (!Application.isPlaying || Time.frameCount < 2 || Time.frameCount == lastFrame) return;
+            lastFrame = Time.frameCount;
+            if (simulation == null) simulation = DriveScene();
+            if (!simulation.MoveNext()) Finish(null);
+        }
+        catch (Exception e) { Finish(e.ToString()); }
+    }
+
+    static void Check(bool ok, string description)
+    {
+        if (!ok) throw new InvalidOperationException(description);
+        results.checks.Add(description);
+    }
+
+    static bool Loaded(string name)
+    {
+        var scene = SceneManager.GetSceneByName(name);
+        return scene.IsValid() && scene.isLoaded;
+    }
+
+    static IEnumerator DriveScene()
+    {
+        stage = "runtime initialization";
+        var hud = Object.FindFirstObjectByType<CityHUD>();
+        Check(hud && hud.environment && hud.streaming && hud.player, "Downtown bootstraps the player, environment, streamer and HUD.");
+        var player = hud.player;
+        var motor = player.GetComponent<CharacterController>();
+        var agents = Object.FindObjectsByType<RouteAgent>(FindObjectsSortMode.None);
+        var startPositions = new Vector3[agents.Length];
+        for (int i = 0; i < agents.Length; i++) startPositions[i] = agents[i].transform.position;
+        float startHour = hud.environment.hour;
+        stage = "initial sector activation and grounded spawn";
+        while (!Loaded("Sector_0_0") || !Loaded("Sector_2_2") || !motor.isGrounded) yield return null;
+        Check(player.transform.position.y > -1, "The explorer lands on retained Downtown ground.");
+        Check(GameObject.Find("HELIX TOWER") != null, "The landmark is present in a loaded additive sector.");
+        bool hasRoof = false;
+        foreach (var surface in Object.FindObjectsByType<SurfaceMetadata>(FindObjectsSortMode.None))
+        {
+            if (surface.kind != SurfaceKind.Roof || !surface.TryGetComponent(out Collider roof)) continue;
+            var top = roof.bounds.center + Vector3.up * (roof.bounds.extents.y + 2);
+            if (roof.Raycast(new Ray(top, Vector3.down), out RaycastHit hit, 3) && hit.normal.y > .9f) { hasRoof = true; break; }
+        }
+        Check(hasRoof, "A streamed building has a collidable roof surface.");
+
+        stage = "walking through the Input System";
+        var input = player.GetComponent<MobileInputController>();
+        var origin = player.transform.position;
+        input.SetAutomatedInput(Vector2.up);
+        while (Vector2.Distance(new Vector2(origin.x, origin.z), new Vector2(player.transform.position.x, player.transform.position.z)) < 1.5f) yield return null;
+        input.SetAutomatedInput(Vector2.zero);
+        Check(true, "The movement input moves the explorer at least 1.5 metres across the sidewalk.");
+        float floor = player.transform.position.y;
+        input.SetAutomatedInput(Vector2.zero, true);
+        stage = "jump and landing";
+        while (player.transform.position.y < floor + .35f) yield return null;
+        input.SetAutomatedInput(Vector2.zero);
+        while (!motor.isGrounded) yield return null;
+        Check(Mathf.Abs(player.transform.position.y - floor) < .35f, "The jump input lifts the explorer and gravity returns it to the pavement.");
+
+        stage = "opening the district map";
+        hud.ToggleMap();
+        Check(hud.mapOpen, "The HUD toggle opens the district map in Play Mode.");
+        hud.ToggleMap();
+        Check(!hud.mapOpen, "The HUD toggle closes the district map in Play Mode.");
+
+        stage = "traffic and pedestrian movement";
+        bool carMoved = false, pedestrianMoved = false;
+        while (!carMoved || !pedestrianMoved)
+        {
+            for (int i = 0; i < agents.Length; i++)
+            {
+                if (Vector3.Distance(startPositions[i], agents[i].transform.position) < 1) continue;
+                if (agents[i].pedestrian) pedestrianMoved = true;
+                else carMoved = true;
+            }
+            yield return null;
+        }
+        Check(true, "A traffic vehicle and a sidewalk pedestrian each travel at least one metre.");
+        Check(!Mathf.Approximately(startHour, hud.environment.hour), "The world clock advances during play.");
+
+        stage = "game camera capture";
+        if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+        {
+            captureCamera = Camera.main;
+            captureTarget = RenderTexture.GetTemporary(1280, 720, 24, RenderTextureFormat.ARGB32);
+            var request = new RenderPipeline.StandardRequest { destination = captureTarget };
+            RenderPipeline.SubmitRenderRequest(captureCamera, request);
+            CaptureImage();
+            RestoreCamera();
+        }
+
+        stage = "sector loading and unloading after crossing the city";
+        player.Teleport(new Vector3(170, 3, 170));
+        while (!Loaded("Sector_3_3") || Loaded("Sector_0_0") || !motor.isGrounded) yield return null;
+        Check(player.transform.position.y > -1, "After crossing Downtown the northeast sector loads, the southwest unloads, and the explorer lands.");
+    }
+
+    static void CaptureImage()
+    {
+        var previousActive = RenderTexture.active;
+        var image = new Texture2D(captureTarget.width, captureTarget.height, TextureFormat.RGB24, false);
+        try
+        {
+            RenderTexture.active = captureTarget;
+            image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0);
+            image.Apply();
+            var colors = new HashSet<Color32>();
+            var pixels = image.GetPixels32();
+            for (int i = 0; i < pixels.Length; i += 97) colors.Add(pixels[i]);
+            Check(colors.Count > 16, "The gameplay camera renders a nonuniform frame.");
+            File.WriteAllBytes(ImagePath, image.EncodeToPNG());
+            results.capture = ImagePath;
+        }
+        finally { RenderTexture.active = previousActive; Object.DestroyImmediate(image); }
+    }
+
+    static void RestoreCamera()
+    {
+        if (captureTarget) RenderTexture.ReleaseTemporary(captureTarget);
+        captureTarget = null;
+    }
+
+    static void Finish(string failure)
+    {
+        SessionState.EraseBool(Pending);
+        EditorApplication.update -= Tick;
+        Application.logMessageReceived -= OnLog;
+        RestoreCamera();
+        if (EditorApplication.isPlaying)
+            Object.FindFirstObjectByType<MobileInputController>()?.ClearAutomatedInput();
+        results.passed = failure == null;
+        results.failure = failure;
+        File.WriteAllText(ReportPath, JsonUtility.ToJson(results, true));
+        Debug.Log("HELIX play smoke " + (results.passed ? "passed" : "failed during " + stage + "\n" + failure) + " — " + ReportPath);
+        EditorApplication.Exit(results.passed ? 0 : 1);
+    }
+}
