@@ -22,6 +22,23 @@ Shader "Helix/Estuary Sky"
                 o.direction = p.xyz;
                 return o;
             }
+            float CloudHash(float2 cell)
+            {
+                float3 q=frac(cell.xyx*float3(.1031,.11369,.13787));
+                q+=dot(q,q.yzx+19.19);
+                return frac((q.x+q.y)*q.z);
+            }
+
+            float CloudNoise(float2 p)
+            {
+                float2 id=floor(p), f=frac(p);
+                f=f*f*(3-2*f);
+                // Hash the integer lattice coordinate directly so adjacent cells share their corners.
+                float4 v=float4(CloudHash(id),CloudHash(id+float2(1,0)),
+                    CloudHash(id+float2(0,1)),CloudHash(id+float2(1,1)));
+                return lerp(lerp(v.x,v.y,f.x),lerp(v.z,v.w,f.x),f.y);
+            }
+
             half4 frag(Vertex i) : SV_Target
             {
                 float3 ray = normalize(i.direction);
@@ -30,6 +47,14 @@ Shader "Helix/Estuary Sky"
                 float twilight = 1 - smoothstep(.08,.7,abs(_HelixSun.y));
                 float sunlight = saturate(dot(ray, _HelixSun.xyz));
                 daylight += float3(.64,.22,.045) * twilight * pow(sunlight,8);
+                float2 plane = ray.xz / max(.14,ray.y+.16)*1.7+float2(_Time.y*.0016, 2.19);
+                float cloudDensity=.56*CloudNoise(plane)+.28*CloudNoise(plane*2.15+4.38)
+                    +.16*CloudNoise(plane*4.62+11.7);
+                float coverage=smoothstep(lerp(.54,.34,_HelixCloud),lerp(.75,.63,_HelixCloud),cloudDensity);
+                coverage*=smoothstep(-.018,.22,ray.y);
+                float3 clouds=lerp(float3(.61,.67,.73),float3(.83,.84,.80),coverage);
+                clouds+=twilight*sunlight*float3(.20,.076,.02);
+                daylight=lerp(daylight,clouds,coverage*.92);
                 float3 sky = lerp(daylight,float3(.027,.05,.102) + .045*(1-elevation),_HelixNight);
                 sky = lerp(sky, dot(sky, float3(.2126,.7152,.0722)) * float3(.9,1,1.07), _HelixCloud*.8);
                 sky += smoothstep(.9993,.99985,sunlight)*float3(1.8,1.28,.65)*(1-_HelixCloud*.90)*(1-_HelixNight);

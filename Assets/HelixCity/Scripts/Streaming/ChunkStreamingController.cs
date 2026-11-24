@@ -2,38 +2,70 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+
 namespace HelixCity
 {
-    [Serializable] public sealed class SectorReference { public string scene; public Vector3 center; }
+    [Serializable]
+    public sealed class SectorReference
+    {
+        public string scene;
+        public Vector3 center;
+        public GameObject proxy;
+    }
+
     public sealed class ChunkStreamingController : MonoBehaviour
     {
         public SectorReference[] sectors;
         public Transform player;
         public WorldConfiguration configuration;
         public int loaded;
+        public float lastLoadMilliseconds;
+        CharacterController motor;
+
         IEnumerator Start()
         {
-            // One operation at a time bounds scene activation work; all ground remains in Bootstrap.
-            while(true)
+            motor = player.GetComponent<CharacterController>();
+            // Near detail enters one scene at a time. Terrain, transport and proxies stay resident.
+            while (true)
             {
-                loaded=0;
-                foreach(var sector in sectors)
+                SectorReference nearest = null, farthest = null;
+                float nearestDistance = float.PositiveInfinity, farthestDistance = float.NegativeInfinity;
+                Vector3 current = player.position;
+                Vector3 predicted = current + (motor ? motor.velocity : Vector3.zero) * 2.5f;
+                current.y = predicted.y = 0;
+                loaded = 0;
+                foreach (var sector in sectors)
                 {
-                    var scene=SceneManager.GetSceneByName(sector.scene);
-                    bool active=scene.IsValid() && scene.isLoaded;
-                    if(active) loaded++;
-                    var flat=player.position-sector.center; flat.y=0;
-                    var controller=player.GetComponent<CharacterController>();
-                    Vector3 predicted=player.position+(controller?controller.velocity:Vector3.zero)*2;
-                    predicted.y=0;
-                    float distance=Mathf.Min(flat.magnitude,Vector3.Distance(predicted,sector.center));
-                    if(!active && distance<configuration.loadDistance)
-                        yield return SceneManager.LoadSceneAsync(sector.scene,LoadSceneMode.Additive);
-                    else if(active && distance>Mathf.Max(configuration.unloadDistance,configuration.loadDistance+50))
-                        yield return SceneManager.UnloadSceneAsync(scene);
-                    yield return null;
+                    bool active = SceneManager.GetSceneByName(sector.scene).isLoaded;
+                    if (active) loaded++;
+                    if (sector.proxy && sector.proxy.activeSelf == active) sector.proxy.SetActive(!active);
+                    float distance = Mathf.Min((current-sector.center).magnitude,(predicted-sector.center).magnitude);
+                    float load = sector.proxy ? Mathf.Max(configuration.loadDistance, 305) : configuration.loadDistance;
+                    float unload = Mathf.Max(configuration.unloadDistance, load + 50);
+                    if (!active && distance < load && distance < nearestDistance)
+                    {
+                        nearest = sector;
+                        nearestDistance = distance;
+                    }
+                    if (active && distance > unload && distance > farthestDistance)
+                    {
+                        farthest = sector;
+                        farthestDistance = distance;
+                    }
                 }
-                yield return new WaitForSeconds(.2f);
+                if (farthest != null)
+                {
+                    yield return SceneManager.UnloadSceneAsync(farthest.scene);
+                    if (farthest.proxy) farthest.proxy.SetActive(true);
+                }
+                else if (nearest != null)
+                {
+                    float started = Time.realtimeSinceStartup;
+                    yield return SceneManager.LoadSceneAsync(nearest.scene,LoadSceneMode.Additive);
+                    lastLoadMilliseconds = (Time.realtimeSinceStartup-started)*1000;
+                    if (nearest.proxy) nearest.proxy.SetActive(false);
+                }
+                else yield return new WaitForSeconds(.15f);
             }
         }
     }

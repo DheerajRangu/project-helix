@@ -196,6 +196,72 @@ public static class DowntownPlaySmoke
         player.Teleport(new Vector3(170, 3, 170));
         while (!Loaded("Sector_3_3") || Loaded("Sector_0_0") || !motor.isGrounded) yield return null;
         Check(player.transform.position.y > -1, "After crossing Downtown the northeast sector loads, the southwest unloads, and the explorer lands.");
+
+        stage = "metropolitan road collision and proxy";
+        var roadMesh = GameObject.Find("Metropolis carriageways").GetComponent<MeshCollider>();
+        int samples = 0;
+        foreach (var road in MetroPlan.Roads)
+        {
+            var a = MetroPlan.Nodes[road.a];
+            var b = MetroPlan.Nodes[road.b];
+            for (int sample = 1; sample < 8; sample++)
+            {
+                var point = Vector3.Lerp(a,b,sample/8f);
+                if (Mathf.Max(Mathf.Abs(point.x),Mathf.Abs(point.z)) < 191) continue;
+                if (!roadMesh.Raycast(new Ray(point+Vector3.up*2,Vector3.down),out var hit,4)
+                    || Mathf.Abs(hit.point.y-point.y)>.15f)
+                    throw new InvalidOperationException($"Road deck collider missing on link {road.a}–{road.b} at {point}.");
+                samples++;
+            }
+        }
+        Check(samples > 380, $"{samples} ray samples find continuous collidable metropolitan road surfaces.");
+
+        SectorReference east = null;
+        foreach (var sector in hud.streaming.sectors)
+            if (sector.proxy && sector.center.x > 700 && Mathf.Abs(sector.center.z-MetroPlan.BridgeZ)<175
+                && (east == null || sector.center.x < east.center.x)) east = sector;
+        Check(east != null && east.proxy.activeSelf && !Loaded(east.scene),
+            "The eastern shore skyline is visible before its detail scene loads.");
+
+        stage = "walking across Stormgate Bridge";
+        float lane = MetroPlan.BridgeZ + 11.2f;
+        player.Teleport(new Vector3(MetroPlan.BridgeWest+.5f,MetroPlan.BridgeHeight(MetroPlan.BridgeWest+.5f)+.5f,lane));
+        while (!motor.isGrounded) yield return null;
+        input.ToggleSprint();
+        bool crossingTraffic = false;
+        float firstX = player.transform.position.x;
+        var bridgeCar = GameObject.Find("Stormgate traffic Meridian Saloon").GetComponent<RouteAgent>();
+        while (player.transform.position.x < MetroPlan.BridgeEast+2)
+        {
+            var position = player.transform.position;
+            CheckBridgeHeight(position);
+            var desired = new Vector3(1,0,Mathf.Clamp((lane-position.z)*1.6f,-.65f,.65f)).normalized;
+            var forward = Vector3.ProjectOnPlane(player.cameraRig.forward,Vector3.up).normalized;
+            var right = Vector3.ProjectOnPlane(player.cameraRig.right,Vector3.up).normalized;
+            input.SetAutomatedInput(new Vector2(Vector3.Dot(desired,right),Vector3.Dot(desired,forward)));
+            float carX = bridgeCar.transform.position.x;
+            crossingTraffic |= carX > MetroPlan.BridgeEast+10;
+            yield return null;
+        }
+        input.SetAutomatedInput(Vector2.zero);
+        input.ToggleSprint();
+        Check(player.transform.position.x-firstX > 250 && !player.flight,
+            "The third-person explorer traverses more than 250 metres of Stormgate Bridge on foot.");
+        Check(crossingTraffic,"A vehicle follows the approach and crosses Stormgate Bridge under simulation.");
+        stage = "eastern shore streaming and skyline handoff";
+        player.Teleport(new Vector3(817,4,MetroPlan.BridgeZ));
+        while (!Loaded(east.scene) || east.proxy.activeSelf || !motor.isGrounded) yield return null;
+        Check(true,"The eastern shore loads collidable building detail and hides its merged skyline proxy.");
+        player.Teleport(new Vector3(0,3,-52));
+        while (Loaded(east.scene) || !east.proxy.activeSelf) yield return null;
+        Check(true,"The east sector unloads and its distant skyline returns.");
+    }
+
+    static void CheckBridgeHeight(Vector3 position)
+    {
+        if (position.y < MetroPlan.BridgeHeight(position.x)-.75f
+            || Mathf.Abs(position.z-MetroPlan.BridgeZ) > 12.6f)
+            throw new InvalidOperationException("Explorer dropped below or left the bridge at " + position);
     }
 
     static void CheckSignOcclusion(MeshRenderer sign)

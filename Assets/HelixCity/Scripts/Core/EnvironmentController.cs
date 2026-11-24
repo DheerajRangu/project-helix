@@ -36,7 +36,7 @@ namespace HelixCity
             sun.color=Color.Lerp(new Color(.43f,.56f,.85f),new Color(1,.88f,.71f),daylight);
             RenderSettings.ambientLight=Color.Lerp(new Color(.26f,.32f,.46f),new Color(.61f,.65f,.72f),daylight);
             RenderSettings.fog=true; RenderSettings.fogMode=FogMode.ExponentialSquared;
-            RenderSettings.fogDensity=overcast?.0027f:.00072f;
+            RenderSettings.fogDensity=overcast?.00094f:.00032f;
             RenderSettings.fogColor=Color.Lerp(new Color(.025f,.045f,.09f),overcast?new Color(.36f,.4f,.45f):new Color(.57f,.67f,.76f),daylight);
             if (Camera.main) Camera.main.backgroundColor=RenderSettings.fogColor;
             if (plazaLights != null)
@@ -44,7 +44,8 @@ namespace HelixCity
                     if (fixture) fixture.intensity = (1 - daylight) * (quality == 0 ? 0 : 4.5f);
             Shader.SetGlobalFloat("_HelixNight",1-daylight);
             Shader.SetGlobalVector("_HelixSun", -sun.transform.forward);
-            Shader.SetGlobalFloat("_HelixCloud", overcast ? 1 : 0);
+            Shader.SetGlobalFloat("_HelixCloud", overcast ? 1 : .32f);
+            Shader.SetGlobalFloat("_HelixWaterQuality",quality);
             smoothed=Mathf.Lerp(smoothed,Time.unscaledDeltaTime,.04f); fps=1/Mathf.Max(.001f,smoothed);
         }
     }

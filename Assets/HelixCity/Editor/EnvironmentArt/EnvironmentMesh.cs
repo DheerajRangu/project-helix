@@ -92,9 +92,9 @@ namespace HelixCity.EditorArt
             }
         }
 
-        public Mesh Save(string name)
+        public Mesh Save(string name, string folder = Folder)
         {
-            Directory.CreateDirectory(Folder);
+            Directory.CreateDirectory(folder);
             var mesh = new Mesh { name = name, subMeshCount = surfaces.Length };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uv);
@@ -102,7 +102,7 @@ namespace HelixCity.EditorArt
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
-            string path = $"{Folder}/{name}.asset";
+            string path = $"{folder}/{name}.asset";
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (!existing)
             {

@@ -36,6 +36,7 @@ public static class CityProjectBuilder
         var config=AssetDatabase.LoadAssetAtPath<WorldConfiguration>(Root+"Settings/World.asset");
         if(!config) { config=ScriptableObject.CreateInstance<WorldConfiguration>(); AssetDatabase.CreateAsset(config,Root+"Settings/World.asset"); }
         var plots=CityLayout.Create(config.seed); var errors=CityLayout.Validate(plots);
+        errors.AddRange(MetroPlan.Validate());
         if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
         ConfigurePipeline();
         asphalt=UrbanMat("Asphalt", new Color(.21f,.22f,.23f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
@@ -62,24 +63,24 @@ public static class CityProjectBuilder
         var bootstrap=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         bootstrap.name="Downtown"; buildScenes.Clear();
         var world=new GameObject("Retained world foundation").transform;
-        var ocean=Geometry.Box("Ocean",world,new Vector3(0,-3,0),new Vector3(1800,.3f,1800),Mat("Estuary water",new Color(.04f,.18f,.23f),"Helix/Estuary Water"),false);
+        var water = Mat("Estuary water",new Color(.041f,.15f,.19f),"Helix/Estuary Water");
+        var ocean=Geometry.Box("Metropolitan estuary",world,new Vector3(0,MetroPlan.WaterLevel-.15f,0),new Vector3(20000,.3f,20000),water,false);
         MarkStatic(ocean); ocean.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Water;
         var platform=Geometry.Box("Coastal platform",world,new Vector3(0,-2,0),new Vector3(400,4,400),concrete);
         MarkStatic(platform); platform.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Ground;
-        var bank = Mat("Estuary grass bank", new Color(.35f,.39f,.24f));
+        var landscape = Mat("Metropolitan terrain", Color.white, "Helix/Metropolitan terrain");
+        MetroLandscape.Place(world, landscape, water);
         var riprap = UrbanMat("Estuary riprap", new Color(.43f,.41f,.37f), "Asphalt", new Vector2(2.7f,2.7f), .13f);
-        var sand = Mat("Estuary wet sand", new Color(.52f,.44f,.32f));
-        MarkStatic(EstuaryCoastMesh.Place(world, bank, riprap, sand));
         RenderSettings.skybox=Mat("Estuary sky",Color.white,"Helix/Estuary Sky");
         var bark = UrbanMat("Avenue bark", new Color(.32f,.24f,.17f), "Asphalt", new Vector2(.64f,.95f), .11f);
         var avenueTrees = new AvenueTreeKit(bark);
         Roads(world,white,signalRed,signalAmber,signalGreen);
         AddPlazaStreet(world, white, avenueTrees);
-        Geometry.Box("Liberty pocket park",world,new Vector3(-120,.12f,-120),new Vector3(91,.24f,91),grass);
-        Geometry.Box("Park walk east",world,new Vector3(-120,.26f,-120),new Vector3(91,.08f,4),concrete);
-        Geometry.Box("Park walk north",world,new Vector3(-120,.26f,-120),new Vector3(4,.08f,91),concrete);
-        for(int x=-1;x<=1;x+=2) for(int z=-1;z<=1;z+=2) for(int k=0;k<3;k++)
-            avenueTrees.Place(world, new Vector3(-120+x*(18+k*9),.24f,-120+z*24), k, 1.25f, 29*k+51*z);
+        var pool = Mat("Liberty fountain blue-green",new Color(.14f,.39f,.42f));
+        pool.SetFloat("_Smoothness",.82f);
+        var bronze = Mat("Liberty bronze sculpture",new Color(.32f,.29f,.19f));
+        bronze.SetFloat("_Metallic",.65f);
+        LibertyParkArt.Place(world, avenueTrees, grass, concrete, riprap, pool, bronze);
         Geometry.Box("Tower plaza",world,new Vector3(0,.1f,0),new Vector3(91,.2f,91),concrete);
         WaterfrontDressing.Place(world, concrete, metal, Mat("Weathered timber",new Color(.39f,.25f,.14f)), grass);
         var sun=new GameObject("Sun").AddComponent<Light>(); sun.type=LightType.Directional; sun.shadows=LightShadows.Soft;
@@ -88,11 +89,13 @@ public static class CityProjectBuilder
         var cc=player.AddComponent<CharacterController>(); cc.height=1.8f; cc.center=Vector3.up*.9f; cc.radius=.32f; cc.stepOffset=.3f;
         var input=player.AddComponent<MobileInputController>(); var movement=player.AddComponent<PlayerExplorationController>(); movement.configuration=config;
         new HelixCity.EditorArt.PopulationArt().Explorer(player.transform);
-        var cam=new GameObject("Main Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=900; cam.fieldOfView=65; cam.clearFlags=CameraClearFlags.Skybox; cam.gameObject.AddComponent<AudioListener>();
+        var cam=new GameObject("Main Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=3400; cam.fieldOfView=65; cam.clearFlags=CameraClearFlags.Skybox; cam.gameObject.AddComponent<AudioListener>();
         var cameraController=cam.gameObject.AddComponent<ThirdPersonCameraController>(); cameraController.target=player.transform; cameraController.input=input; movement.cameraRig=cam.transform;
         var env=new GameObject("Environment").AddComponent<EnvironmentController>(); env.sun=sun; env.configuration=config;
         env.plazaLights=world.Find("Switchback Street streetscape").GetComponentsInChildren<Light>();
         Population(world,config);
+        MetroTransport.Place(world,asphalt,concrete,white,Mat("Centre line paint",new Color(.86f,.58f,.13f)),trim,riprap);
+
         var streaming=new GameObject("Sector streaming").AddComponent<ChunkStreamingController>(); streaming.player=player.transform; streaming.configuration=config;
         var hud=new GameObject("Navigation and development controls").AddComponent<CityHUD>(); hud.player=movement; hud.environment=env; hud.streaming=streaming; hud.configuration=config;
         string bootstrapPath=Root+"Scenes/Downtown.unity";
@@ -128,6 +131,18 @@ public static class CityProjectBuilder
             string path=Root+"Scenes/Sectors/"+name+".unity"; EditorSceneManager.SaveScene(scene,path); EditorSceneManager.CloseScene(scene,true);
             buildScenes.Add(new EditorBuildSettingsScene(path,true)); refs.Add(new SectorReference { scene=name,center=new Vector3(-150+sx*100,0,-150+sz*100) });
         }
+        var metro = new MetroArchitecture(
+            new[] {concrete,brick,riprap,brick,concrete,trim},
+            new[] {glazing[0],glazing[3],glazing[1],glazing[1],glazing[2],glazing[0]},
+            trim, new[] {
+                Mat("Downtown skyline",new Color(.28f,.37f,.40f),"Helix/Metro silhouette"),
+                Mat("Old Town skyline",new Color(.43f,.34f,.28f),"Helix/Metro silhouette"),
+                Mat("Ironworks skyline",new Color(.40f,.39f,.33f),"Helix/Metro silhouette"),
+                Mat("Red Zone skyline",new Color(.34f,.26f,.25f),"Helix/Metro silhouette"),
+                Mat("Research skyline",new Color(.40f,.46f,.48f),"Helix/Metro silhouette"),
+                Mat("Harbor skyline",new Color(.33f,.40f,.39f),"Helix/Metro silhouette"),
+            });
+        metro.Place(world,config.seed,refs,buildScenes);
         streaming.sectors=refs.ToArray();
         EditorSceneManager.MarkSceneDirty(bootstrap); EditorSceneManager.SaveScene(bootstrap);
         EditorBuildSettings.scenes=buildScenes.ToArray();
@@ -135,7 +150,7 @@ public static class CityProjectBuilder
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.helix.city");
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS,"com.helix.city");
-        File.WriteAllText("Assets/HelixCity/Documentation/GenerationReport.txt",$"Seed {config.seed}\nBuildings {plots.Count}\nSectors {refs.Count}\nLayout errors {errors.Count}\nGenerated {DateTime.UtcNow:u}\nRuntime/device validation still required.\n");
+        File.WriteAllText("Assets/HelixCity/Documentation/GenerationReport.txt",$"Seed {config.seed}\nBuildings {plots.Count+metro.Count}\nDowntown core {plots.Count}\nExpansion shells {metro.Count}\nMetropolitan templates {MetroArchitecture.TemplateCount}\nSectors {refs.Count}\nLayout errors {errors.Count}\nGenerated {DateTime.UtcNow:u}\nRuntime/device validation still required.\n");
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         EnableInputSystem();
@@ -310,7 +325,7 @@ public static class CityProjectBuilder
     {
         var config=AssetDatabase.LoadAssetAtPath<WorldConfiguration>(Root+"Settings/World.asset");
         if(!config) throw new InvalidOperationException("Generate first");
-        var errors=new List<string>();
+        var errors=MetroPlan.Validate();
         for(int seed=-50;seed<50;seed++)
             errors.AddRange(CityLayout.Validate(CityLayout.Create(seed)));
         var plots=CityLayout.Create(config.seed);
