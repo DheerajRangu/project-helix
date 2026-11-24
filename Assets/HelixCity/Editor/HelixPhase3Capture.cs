@@ -17,8 +17,10 @@ public static class HelixPhase3Capture
     const string MetroKey = "Helix.Phase4.Capture";
     static bool metro;
     static bool urban;
+    static bool production;
+    const string ProductionKey="Helix.Phase6.Capture";
     const string UrbanKey="Helix.Phase5.Capture";
-    static string Output => urban ? "Screenshots/Phase5" : metro ? "Screenshots/Phase4" : "Screenshots/Phase3";
+    static string Output => production ? "Screenshots/Phase6" : urban ? "Screenshots/Phase5" : metro ? "Screenshots/Phase4" : "Screenshots/Phase3";
     static readonly Stack<IEnumerator> sequence = new();
     static AsyncOperation pendingScene;
     static int frame = -1;
@@ -30,6 +32,7 @@ public static class HelixPhase3Capture
         {
             metro = SessionState.GetBool(MetroKey,false);
             urban = SessionState.GetBool(UrbanKey,false);
+            production = SessionState.GetBool(ProductionKey,false);
             timeout = EditorApplication.timeSinceStartup + 180;
             EditorApplication.update += Tick;
         }
@@ -38,10 +41,11 @@ public static class HelixPhase3Capture
     public static void Run() => Begin(false);
     public static void RunMetropolis() => Begin(true);
     public static void RunNeighborhoods() => Begin(true,true);
+    public static void RunProduction() => Begin(true,false,true);
 
-    static void Begin(bool captureMetro,bool captureUrban=false)
+    static void Begin(bool captureMetro,bool captureUrban=false,bool captureProduction=false)
     {
-        metro = captureMetro; urban=captureUrban;
+        metro = captureMetro; urban=captureUrban; production=captureProduction;
         if (!Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("Run the capture from a separate batch Editor.");
         if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
@@ -55,6 +59,7 @@ public static class HelixPhase3Capture
         SessionState.SetBool(Key, true);
         SessionState.SetBool(MetroKey,metro);
         SessionState.SetBool(UrbanKey,urban);
+        SessionState.SetBool(ProductionKey,production);
         timeout = EditorApplication.timeSinceStartup + 180;
         EditorApplication.update += Tick;
         EditorApplication.EnterPlaymode();
@@ -74,7 +79,7 @@ public static class HelixPhase3Capture
         {
             if (pendingScene != null && !pendingScene.isDone) return;
             pendingScene = null;
-            if (sequence.Count == 0) sequence.Push(metro ? CaptureMetropolis() : Capture());
+            if (sequence.Count == 0) sequence.Push(production ? CaptureProduction() : metro ? CaptureMetropolis() : Capture());
             while (sequence.Count != 0)
             {
                 var top = sequence.Peek();
@@ -97,6 +102,7 @@ public static class HelixPhase3Capture
         SessionState.EraseBool(Key);
         SessionState.EraseBool(MetroKey);
         SessionState.EraseBool(UrbanKey);
+        SessionState.EraseBool(ProductionKey);
         EditorApplication.update -= Tick;
         EditorApplication.Exit(code);
     }
@@ -187,6 +193,75 @@ public static class HelixPhase3Capture
                 new Vector3(449,8.9f,-168.8f),new Vector3(648,15,-178),65);
         }
 
+    }
+
+    static IEnumerator CaptureProduction()
+    {
+        var camera=Camera.main;
+        var environment=Object.FindFirstObjectByType<EnvironmentController>();
+        var player=Object.FindFirstObjectByType<PlayerExplorationController>();
+        var input=player.GetComponent<MobileInputController>();
+        var orbit=camera.GetComponent<ThirdPersonCameraController>();
+        environment.hour=15.4f;
+        for(int i=0;i<36;i++) yield return null;
+        Save(camera,"01-protagonist-rear-gameplay");
+        orbit.enabled=false;
+        environment.hour=11.5f;
+        for(int i=0;i<4;i++) yield return null;
+        Vector3 hero=player.transform.position;
+        Shot(camera,"02-protagonist-front",hero+new Vector3(.53f,1.42f,2.05f),hero+Vector3.up*.98f,57);
+        environment.hour=16;
+        for(int i=0;i<4;i++) yield return null;
+        var old=Quaternion.Euler(6,25,0);
+        camera.transform.SetPositionAndRotation(hero+Vector3.up*1.6f+old*Vector3.back*8,old);
+        camera.fieldOfView=65;
+        Save(camera,"03-switchback-matched");
+        orbit.enabled=true;
+        input.SetAutomatedInput(Vector2.up);
+        for(int i=0;i<26;i++) yield return null;
+        Save(camera,"04-gameplay-running");
+        Vector3 runner=player.transform.position;
+        orbit.enabled=false;
+        Shot(camera,"05-running-animation",runner-player.transform.right*2.8f+
+            player.transform.forward*.53f+Vector3.up*1.35f,runner+Vector3.up*.91f,57);
+        input.ClearAutomatedInput();
+        Shot(camera,"06-taxi-and-switchback",new Vector3(-6.7f,1.65f,-71.5f),new Vector3(-12,.82f,-68.2f),63);
+        Shot(camera,"07-delivery-van-and-quay-market",new Vector3(32,2.8f,-75),new Vector3(27,1.4f,-66),61);
+        Shot(camera,"08-avenue-adjoining-blocks",new Vector3(131,3.2f,-53.9f),new Vector3(91,3.5f,-49.5f),63);
+        var walkers=Object.FindObjectsByType<RouteAgent>(FindObjectsSortMode.None);
+        RouteAgent closest=null;
+        float choice=float.PositiveInfinity;
+        foreach(var walker in walkers)
+        {
+            if(!walker.pedestrian) continue;
+            float distance=(walker.transform.position-hero).sqrMagnitude;
+            if(distance>=choice) continue;
+            choice=distance;closest=walker;
+        }
+        if(closest)
+        {
+            var npc=closest.transform;
+            Shot(camera,"09-rigged-civilian",npc.position+npc.forward*2.30f+npc.right*.55f+Vector3.up*1.37f,
+                npc.position+Vector3.up*.99f,57);
+        }
+        var detail=new List<SectorReference>();
+        yield return DetailAt(new Vector2(-505,-589),detail);
+        Shot(camera,"10-old-town-blocks",new Vector3(-557,43,-633),new Vector3(-505,8,-589),62);
+        yield return ClearDetails(detail);
+        Shot(camera,"11-stormgate-bridge",new Vector3(449,8.9f,-168.8f),new Vector3(648,15,-178),65);
+        Shot(camera,"12-downtown-rooftops",new Vector3(-139,78,-167),new Vector3(0,90,0),61);
+        environment.hour=20;
+        for(int i=0;i<5;i++) yield return null;
+        Shot(camera,"13-switchback-night",new Vector3(15,3.8f,-67),new Vector3(-2,2.9f,-44),64);
+        environment.hour=15.4f;
+        for(int quality=0;quality<=2;quality++)
+        {
+            environment.SetQuality(quality);
+            for(int i=0;i<3;i++) yield return null;
+            Shot(camera,$"1{4+quality}-avenue-quality-{quality}",new Vector3(15,3.8f,-67),new Vector3(-2,2.9f,-44),64);
+        }
+        camera.farClipPlane=6000;
+        Shot(camera,"17-metropolis-unchanged-footprint",new Vector3(375,1330,-1660),new Vector3(-210,10,88),55);
     }
 
     static IEnumerator DetailAt(Vector2 point,List<SectorReference> loaded)

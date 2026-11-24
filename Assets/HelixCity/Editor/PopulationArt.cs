@@ -51,14 +51,14 @@ namespace HelixCity.EditorArt
 
         public void Explorer(Transform player)
         {
-            var model=SavePrefab(CivilianKit.Build(6,material));
+            var model=SavePrefab(ProductionArt.Human(6) ?? CivilianKit.Build(6,material));
             PrefabUtility.InstantiatePrefab(model,player);
         }
 
         public void Populate(Transform world,WorldConfiguration config)
         {
-            for(int i=0;i<cars.Length;i++) cars[i]=SavePrefab(VehicleKit.Build(i,material));
-            for(int i=0;i<people.Length;i++) people[i]=SavePrefab(CivilianKit.Build(i,material));
+            for(int i=0;i<cars.Length;i++) cars[i]=SavePrefab(ProductionArt.Vehicle(i) ?? VehicleKit.Build(i,material));
+            for(int i=0;i<people.Length;i++) people[i]=SavePrefab(ProductionArt.Human(i) ?? CivilianKit.Build(i,material));
             var traffic=new GameObject("Moving traffic").transform; traffic.SetParent(world,false);
             var walkers=new GameObject("Pedestrians").transform; walkers.SetParent(world,false);
             var parking=new GameObject("Curbside parking").transform; parking.SetParent(world,false);

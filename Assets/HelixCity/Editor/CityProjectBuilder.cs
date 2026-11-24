@@ -34,6 +34,7 @@ public static class CityProjectBuilder
         Directory.CreateDirectory(Root+"Art/Materials"); Directory.CreateDirectory(Root+"Prefabs/Buildings");
         Directory.CreateDirectory(Root+"Scenes/Sectors");
         AssetDatabase.Refresh();
+        ProductionArt.PrepareCharacter();
         var config=AssetDatabase.LoadAssetAtPath<WorldConfiguration>(Root+"Settings/World.asset");
         if(!config) { config=ScriptableObject.CreateInstance<WorldConfiguration>(); AssetDatabase.CreateAsset(config,Root+"Settings/World.asset"); }
         var plots=CityLayout.Create(config.seed); var errors=CityLayout.Validate(plots);
@@ -79,6 +80,7 @@ public static class CityProjectBuilder
         var avenueTrees = new AvenueTreeKit(bark);
         Roads(world,white,signalRed,signalAmber,signalGreen);
         AddPlazaStreet(world, white, avenueTrees);
+        BenchmarkStreet.Place(world,trim,concrete,Mat("Avenue shelter finish",new Color(.26f,.34f,.36f)),white);
         var pool = Mat("Liberty fountain blue-green",new Color(.14f,.39f,.42f));
         pool.SetFloat("_Smoothness",.82f);
         var bronze = Mat("Liberty bronze sculpture",new Color(.32f,.29f,.19f));
@@ -95,7 +97,15 @@ public static class CityProjectBuilder
         var cam=new GameObject("Main Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=3400; cam.fieldOfView=65; cam.clearFlags=CameraClearFlags.Skybox; cam.gameObject.AddComponent<AudioListener>();
         var cameraController=cam.gameObject.AddComponent<ThirdPersonCameraController>(); cameraController.target=player.transform; cameraController.input=input; movement.cameraRig=cam.transform;
         var env=new GameObject("Environment").AddComponent<EnvironmentController>(); env.sun=sun; env.configuration=config;
-        env.plazaLights=world.Find("Switchback Street streetscape").GetComponentsInChildren<Light>();
+        env.plazaLights=world.GetComponentsInChildren<Light>().Where(l=>l.type==LightType.Spot).ToArray();
+        var ambience=new GameObject("District ambience").AddComponent<DistrictAmbience>();
+        ambience.listener=player.transform;
+        ambience.districtBeds=Enumerable.Range(0,6).Select(i=>AssetDatabase.LoadAssetAtPath<AudioClip>(
+            $"Assets/HelixCity/Art/Production/Ambience/District {i}.wav")).ToArray();
+        ambience.first=ambience.gameObject.AddComponent<AudioSource>();
+        ambience.second=ambience.gameObject.AddComponent<AudioSource>();
+        foreach(var source in new[]{ambience.first,ambience.second})
+        { source.playOnAwake=false; source.loop=true; source.spatialBlend=0; }
         Population(world,config);
         MetroTransport.Place(world,asphalt,concrete,white,Mat("Centre line paint",new Color(.86f,.58f,.13f)),trim,riprap);
         NeighborhoodArt.Place(world,urban,asphalt,concrete,white,new[]{brick,trim,riprap,accent,glazing[2]},player.transform);

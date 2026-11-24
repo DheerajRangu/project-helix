@@ -5,20 +5,33 @@ namespace HelixCity
     {
         public Transform target;
         public MobileInputController input;
-        public float distance=8;
+        [Range(3.5f,8)] public float distance=5.8f;
+        [Range(.45f,1.8f)] public float sensitivity=1;
+        float currentDistance;
+        Vector3 currentPivot;
+        bool initialized;
         float yaw=25, pitch=6;
         readonly RaycastHit[] hits=new RaycastHit[24];
         void LateUpdate()
         {
             if(!target) return;
-            yaw+=input.Look.x; pitch=Mathf.Clamp(pitch-input.Look.y,-25,70);
+            yaw+=input.Look.x*sensitivity; pitch=Mathf.Clamp(pitch-input.Look.y*sensitivity,-25,70);
             Quaternion rotation=Quaternion.Euler(pitch,yaw,0);
-            Vector3 pivot=target.position+Vector3.up*1.6f;
+            Vector3 desired=target.position+Vector3.up*1.43f;
+            if(!initialized || (currentPivot-desired).sqrMagnitude>20)
+            {
+                initialized=true;
+                currentPivot=desired;
+                currentDistance=distance;
+            }
+            currentPivot=Vector3.Lerp(currentPivot,desired,1-Mathf.Exp(-16*Time.deltaTime));
+            Vector3 pivot=currentPivot;
             Vector3 direction=rotation*Vector3.back;
             float safe=distance;
             int n=Physics.SphereCastNonAlloc(pivot,.22f,direction,hits,distance,~0,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++) if(!hits[i].transform.IsChildOf(target)) safe=Mathf.Min(safe,Mathf.Max(.35f,hits[i].distance-.15f));
-            transform.SetPositionAndRotation(pivot+direction*safe,rotation);
+            currentDistance=safe<currentDistance?safe:Mathf.Lerp(currentDistance,safe,1-Mathf.Exp(-9*Time.deltaTime));
+            transform.SetPositionAndRotation(pivot+direction*currentDistance,rotation);
         }
     }
 }

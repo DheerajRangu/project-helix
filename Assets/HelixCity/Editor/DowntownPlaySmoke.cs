@@ -114,6 +114,16 @@ public static class DowntownPlaySmoke
         var startPositions = new Vector3[agents.Length];
         for (int i = 0; i < agents.Length; i++) startPositions[i] = agents[i].transform.position;
         float startHour = hud.environment.hour;
+        var humanoid=player.GetComponentInChildren<Animator>();
+        Check(humanoid && humanoid.avatar && humanoid.avatar.isValid && humanoid.avatar.isHuman &&
+            humanoid.runtimeAnimatorController && !humanoid.applyRootMotion,
+            "The protagonist has an imported Humanoid Avatar and capsule-driven locomotion.");
+        Check(Mathf.Approximately(motor.height,1.8f) && Mathf.Approximately(motor.radius,.32f),
+            "The new model retains the original player capsule.");
+        var wheels=new List<(Transform transform,Quaternion pose)>();
+        foreach(var car in Object.FindObjectsByType<VehicleWheels>(FindObjectsSortMode.None))
+            if(car.GetComponent<RouteAgent>())
+                foreach(var wheel in car.wheels) wheels.Add((wheel,wheel.localRotation));
         stage = "initial sector activation and grounded spawn";
         while (!Loaded("Sector_0_0") || !Loaded("Sector_2_2") || !motor.isGrounded) yield return null;
         Check(player.transform.position.y > -1, "The explorer lands on retained Downtown ground.");
@@ -134,6 +144,7 @@ public static class DowntownPlaySmoke
         while (Vector2.Distance(new Vector2(origin.x, origin.z), new Vector2(player.transform.position.x, player.transform.position.z)) < 1.5f) yield return null;
         input.SetAutomatedInput(Vector2.zero);
         Check(true, "The movement input moves the explorer at least 1.5 metres across the sidewalk.");
+        Check(humanoid.GetFloat("Speed")>.6f,"Controller travel drives the imported locomotion blend tree.");
         float floor = player.transform.position.y;
         input.SetAutomatedInput(Vector2.zero, true);
         stage = "jump and landing";
@@ -161,6 +172,8 @@ public static class DowntownPlaySmoke
             yield return null;
         }
         Check(true, "A traffic vehicle and a sidewalk pedestrian each travel at least one metre.");
+        Check(wheels.Exists(w=>w.transform && Quaternion.Angle(w.pose,w.transform.localRotation)>4),
+            "A moving vehicle rotates its imported wheel pivots.");
         Check(!Mathf.Approximately(startHour, hud.environment.hour), "The world clock advances during play.");
 
         stage = "game camera capture";

@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1770883782
+--- !u!1 &1574238181
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,7 +127,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1770883783}
+  - component: {fileID: 1574238182}
   m_Layer: 0
   m_Name: Sector_1_0
   m_TagString: Untagged
@@ -135,29 +135,29 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &1770883783
+--- !u!4 &1574238182
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1770883782}
+  m_GameObject: {fileID: 1574238181}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 7161900563462624460}
+  - {fileID: 965972697965144508}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &7161900563462624459
+--- !u!1001 &965972697965144507
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1770883783}
+    m_TransformParent: {fileID: 1574238182}
     m_Modifications:
     - target: {fileID: 4830435853485992252, guid: 46235191cfb834541b54538a90970195, type: 3}
       propertyPath: m_Name
@@ -208,13 +208,13 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 46235191cfb834541b54538a90970195, type: 3}
---- !u!4 &7161900563462624460 stripped
+--- !u!4 &965972697965144508 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6312737027167384984, guid: 46235191cfb834541b54538a90970195, type: 3}
-  m_PrefabInstance: {fileID: 7161900563462624459}
+  m_PrefabInstance: {fileID: 965972697965144507}
   m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1770883783}
+  - {fileID: 1574238182}

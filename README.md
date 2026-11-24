@@ -2,7 +2,7 @@
 
 A native Unity 6.0.23f1 exploration project with a 3 × 3 km metropolitan plan. Phase 5 develops the existing land with 317 polygon blocks, 298 local street links, four new civic landmarks and the Stormgate cargo quay.
 
-The [Phase 5 record](Assets/HelixCity/Documentation/PHASE5.md) covers the street plan, six districts, screenshots, regression results and Android profiling route. The [Phase 4 record](Assets/HelixCity/Documentation/PHASE4.md) covers the coastline and bridge.
+The [Phase 6 record](Assets/HelixCity/Documentation/PHASE6.md) covers the Blender-to-Unity pipeline, imported humanoid, new vehicles and commercial avenue. The [Phase 5 record](Assets/HelixCity/Documentation/PHASE5.md) covers the street plan, six districts, screenshots, regression results and Android profiling route. The [Phase 4 record](Assets/HelixCity/Documentation/PHASE4.md) covers the coastline and bridge.
 
 ## Open and generate
 
@@ -45,4 +45,4 @@ Use metres, Y-up, stable pivots at ground level; apply transforms before FBX exp
 
 Generate and validate first. Android Build Support, SDK, NDK and OpenJDK are installed in the Editor. The **Helix → Build Android Development APK** command switches to Android, selects IL2CPP/ARM64, includes the generated Downtown and sector scenes, and writes `Builds/HelixCity-Android.apk`. Development builds use the debug signing key and remain suitable for profiling. Configure a private keystore and release application identifier before distribution.
 
-The Phase 5 development build is `Builds/HelixCity-Android.apk` (65 MB, package `com.helix.city`, minimum Android API 23, target API 35). The ARM64 APK uses Android debug signing. No physical phone was connected for installation or profiling. The [Phase 5 report](Assets/HelixCity/Documentation/PHASE5.md) includes a repeatable route and instructions for the on-device profiling logger.
+The Phase 6 development build is `Builds/HelixCity-Android.apk` (67 MB, package `com.helix.city`, minimum Android API 23, target API 35). The ARM64 APK uses Android debug signing. No physical phone was connected for installation or profiling. The [Phase 5 report](Assets/HelixCity/Documentation/PHASE5.md) includes a repeatable route and instructions for the on-device profiling logger.

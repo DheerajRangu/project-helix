@@ -36,7 +36,8 @@ namespace HelixCity
                 for(int i=0;i<n;i++) if(!hits[i].transform.IsChildOf(transform) &&
                     !(hits[i].normal.y > .65f && hits[i].collider.GetComponent<SurfaceMetadata>()?.kind == SurfaceKind.Ground)) return;
             }
-            transform.rotation=Quaternion.LookRotation(dir);
+            transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(dir),
+                (pedestrian?410:185)*Time.deltaTime);
             transform.position=Vector3.MoveTowards(transform.position,route[next],speed*Time.deltaTime);
         }
     }

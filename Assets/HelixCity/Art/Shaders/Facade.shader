@@ -76,8 +76,10 @@ Shader "Helix/Facade"
                 half3 viewDirection = SafeNormalize(GetWorldSpaceViewDir(i.world));
                 half3 reflection = reflect(-viewDirection, n);
                 half sky = saturate(reflection.y * 1.8h + .54h);
-                half3 reflectedColor = lerp(half3(.075h, .095h, .105h), half3(.40h, .54h, .63h), sky);
+                half3 reflectedColor = lerp(half3(.12h, .145h, .168h), half3(.48h, .60h, .71h), sky);
                 half grazing = 1.0h - saturate(dot(viewDirection, n));
+                half horizon=1-smoothstep(.06h,.30h,abs(reflection.y));
+                reflectedColor+=horizon*half3(.075h,.097h,.118h);
                 half3 sheet = lerp(_BaseColor.rgb, reflectedColor, .35h + .44h * grazing);
                 sheet *= lerp(.70h, 1.15h, variation);
                 half blind = step(variation, .32h) * step(uv.y, .27h + variation);
