@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using HelixCity;
 using HelixCity.EditorArt;
 using UnityEditor;
@@ -37,6 +38,8 @@ public static class CityProjectBuilder
         if(!config) { config=ScriptableObject.CreateInstance<WorldConfiguration>(); AssetDatabase.CreateAsset(config,Root+"Settings/World.asset"); }
         var plots=CityLayout.Create(config.seed); var errors=CityLayout.Validate(plots);
         errors.AddRange(MetroPlan.Validate());
+        var urban = UrbanSubdivision.Build(config.seed);
+        errors.AddRange(urban.Validate());
         if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
         ConfigurePipeline();
         asphalt=UrbanMat("Asphalt", new Color(.21f,.22f,.23f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
@@ -69,7 +72,7 @@ public static class CityProjectBuilder
         var platform=Geometry.Box("Coastal platform",world,new Vector3(0,-2,0),new Vector3(400,4,400),concrete);
         MarkStatic(platform); platform.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Ground;
         var landscape = Mat("Metropolitan terrain", Color.white, "Helix/Metropolitan terrain");
-        MetroLandscape.Place(world, landscape, water);
+        MetroLandscape.Place(world, landscape, water, urban);
         var riprap = UrbanMat("Estuary riprap", new Color(.43f,.41f,.37f), "Asphalt", new Vector2(2.7f,2.7f), .13f);
         RenderSettings.skybox=Mat("Estuary sky",Color.white,"Helix/Estuary Sky");
         var bark = UrbanMat("Avenue bark", new Color(.32f,.24f,.17f), "Asphalt", new Vector2(.64f,.95f), .11f);
@@ -95,9 +98,13 @@ public static class CityProjectBuilder
         env.plazaLights=world.Find("Switchback Street streetscape").GetComponentsInChildren<Light>();
         Population(world,config);
         MetroTransport.Place(world,asphalt,concrete,white,Mat("Centre line paint",new Color(.86f,.58f,.13f)),trim,riprap);
+        NeighborhoodArt.Place(world,urban,asphalt,concrete,white,new[]{brick,trim,riprap,accent,glazing[2]},player.transform);
 
         var streaming=new GameObject("Sector streaming").AddComponent<ChunkStreamingController>(); streaming.player=player.transform; streaming.configuration=config;
         var hud=new GameObject("Navigation and development controls").AddComponent<CityHUD>(); hud.player=movement; hud.environment=env; hud.streaming=streaming; hud.configuration=config;
+        var profiler=hud.gameObject.AddComponent<DevelopmentProfile>();
+        profiler.environment=env; profiler.streaming=streaming; hud.profiler=profiler;
+        PlayerSettings.enableFrameTimingStats=true;
         string bootstrapPath=Root+"Scenes/Downtown.unity";
         EditorSceneManager.SaveScene(bootstrap,bootstrapPath); buildScenes.Add(new EditorBuildSettingsScene(bootstrapPath,true));
         var shopMetal = Mat("Storefront anodized aluminium", new Color(.30f,.32f,.31f));
@@ -142,7 +149,7 @@ public static class CityProjectBuilder
                 Mat("Research skyline",new Color(.40f,.46f,.48f),"Helix/Metro silhouette"),
                 Mat("Harbor skyline",new Color(.33f,.40f,.39f),"Helix/Metro silhouette"),
             });
-        metro.Place(world,config.seed,refs,buildScenes);
+        metro.Place(world,config.seed,refs,buildScenes,urban);
         streaming.sectors=refs.ToArray();
         EditorSceneManager.MarkSceneDirty(bootstrap); EditorSceneManager.SaveScene(bootstrap);
         EditorBuildSettings.scenes=buildScenes.ToArray();
@@ -150,7 +157,7 @@ public static class CityProjectBuilder
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.helix.city");
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS,"com.helix.city");
-        File.WriteAllText("Assets/HelixCity/Documentation/GenerationReport.txt",$"Seed {config.seed}\nBuildings {plots.Count+metro.Count}\nDowntown core {plots.Count}\nExpansion shells {metro.Count}\nMetropolitan templates {MetroArchitecture.TemplateCount}\nSectors {refs.Count}\nLayout errors {errors.Count}\nGenerated {DateTime.UtcNow:u}\nRuntime/device validation still required.\n");
+        File.WriteAllText("Assets/HelixCity/Documentation/GenerationReport.txt",$"Seed {config.seed}\nBuildings {plots.Count+metro.Count}\nDowntown core {plots.Count}\nExpansion shells {metro.Count}\nMetropolitan templates {MetroArchitecture.TemplateCount}\nBlocks {urban.Blocks.Count}\nLocal street links {urban.Streets.Count}\nDeveloped zone square metres {urban.Blocks.Sum(b=>b.area):0}\nDistrict expansion counts {string.Join(",",metro.Counts)}\nSectors {refs.Count}\nLayout errors {errors.Count}\nGenerated {DateTime.UtcNow:u}\nRuntime/device validation still required.\n");
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         EnableInputSystem();
@@ -326,6 +333,8 @@ public static class CityProjectBuilder
         var config=AssetDatabase.LoadAssetAtPath<WorldConfiguration>(Root+"Settings/World.asset");
         if(!config) throw new InvalidOperationException("Generate first");
         var errors=MetroPlan.Validate();
+        var urban = UrbanSubdivision.Build(config.seed);
+        errors.AddRange(urban.Validate());
         for(int seed=-50;seed<50;seed++)
             errors.AddRange(CityLayout.Validate(CityLayout.Create(seed)));
         var plots=CityLayout.Create(config.seed);

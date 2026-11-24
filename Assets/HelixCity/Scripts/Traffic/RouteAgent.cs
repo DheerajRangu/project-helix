@@ -7,10 +7,17 @@ namespace HelixCity
         public float speed=7;
         public bool pedestrian;
         public bool usesDowntownSignals = true;
+        public Transform simulationFocus;
         public int next;
         readonly RaycastHit[] hits=new RaycastHit[12];
         void Update()
         {
+            if (simulationFocus)
+            {
+                var offset=simulationFocus.position-transform.position;
+                offset.y=0;
+                if(offset.sqrMagnitude>175*175) return;
+            }
             if(route==null || route.Length<2) return;
             Vector3 delta=route[next]-transform.position;
             if(delta.magnitude<.25f) { next=(next+1)%route.Length; delta=route[next]-transform.position; }

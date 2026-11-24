@@ -255,6 +255,35 @@ public static class DowntownPlaySmoke
         player.Teleport(new Vector3(0,3,-52));
         while (Loaded(east.scene) || !east.proxy.activeSelf) yield return null;
         Check(true,"The east sector unloads and its distant skyline returns.");
+
+        stage = "local street and civic site collision";
+        var urban=UrbanSubdivision.Build(hud.configuration.seed);
+        var local=GameObject.Find("Neighbourhood road and sidewalk ribbons").GetComponent<MeshCollider>();
+        int checkedLinks=0;
+        foreach(var edge in urban.Streets)
+        {
+            for(int point=1;point<=3;point++)
+            {
+                var sample=Vector2.Lerp(edge.a,edge.b,point*.25f);
+                if(!local.Raycast(new Ray(new Vector3(sample.x,2,sample.y),Vector3.down),out var hit,4)
+                    || hit.point.y<.04f || hit.point.y>.16f)
+                    throw new InvalidOperationException("Missing local road or junction collision at "+sample+"; hit height "+hit.point.y);
+            }
+            checkedLinks++;
+        }
+        Check(checkedLinks==urban.Streets.Count && checkedLinks>100,
+            $"All {checkedLinks} local road links have collision at three points.");
+        foreach(var name in new[]{"Liberty Square","Titan Power Station","Spine Nest","Blackwall Citadel","Stormgate cargo quay"})
+        {
+            var site=GameObject.Find(name);
+            if(!site || !site.GetComponentInChildren<Collider>())
+                throw new InvalidOperationException("Missing generated civic site or collision: "+name);
+        }
+        Check(true,"Four civic landmarks and the cargo wharf have collision.");
+        var count=Object.FindObjectsByType<RouteAgent>(FindObjectsSortMode.None);
+        Check(Array.Exists(count,agent=>agent.simulationFocus && !agent.pedestrian) &&
+            Array.Exists(count,agent=>agent.simulationFocus && agent.pedestrian),
+            "The local population contains bounded vehicle and sidewalk routes.");
     }
 
     static void CheckBridgeHeight(Vector3 position)

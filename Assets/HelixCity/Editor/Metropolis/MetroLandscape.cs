@@ -14,14 +14,14 @@ namespace HelixCity.EditorArt
         const float TileSize = MetroPlan.HalfExtent * 2 / Tiles;
         const float Step = TileSize / Intervals;
 
-        public static void Place(Transform parent, Material landscape, Material water)
+        public static void Place(Transform parent, Material landscape, Material water, UrbanSubdivision urban)
         {
             Directory.CreateDirectory(Folder);
             for (int z = 0; z < Tiles; z++)
                 for (int x = 0; x < Tiles; x++)
                 {
                     Vector3 origin = new Vector3(x * TileSize - MetroPlan.HalfExtent, 0, z * TileSize - MetroPlan.HalfExtent);
-                    Mesh mesh = Bake(x, z, origin);
+                    Mesh mesh = Bake(x, z, origin, urban);
                     var renderer = EnvironmentMesh.Instance(parent, mesh, origin, landscape);
                     renderer.gameObject.AddComponent<MeshCollider>().sharedMesh = mesh;
                     renderer.gameObject.AddComponent<SurfaceMetadata>().kind = SurfaceKind.Ground;
@@ -30,7 +30,7 @@ namespace HelixCity.EditorArt
             EditorUtility.SetDirty(water);
         }
 
-        static Mesh Bake(int x, int z, Vector3 origin)
+        static Mesh Bake(int x, int z, Vector3 origin, UrbanSubdivision urban)
         {
             int stride = Intervals + 1;
             var points = new Vector3[stride * stride];
@@ -44,12 +44,12 @@ namespace HelixCity.EditorArt
                 {
                     int at = row * stride + col;
                     var pos = new Vector2(origin.x + col * Step, origin.z + row * Step);
-                    float height = MetroPlan.GroundHeight(pos);
+                    float height = urban.Height(pos);
                     points[at] = new Vector3(col * Step, height, row * Step);
                     uv[at] = pos / 24;
-                    colors[at] = GroundTint(pos, height);
-                    float dx = MetroPlan.GroundHeight(pos + Vector2.right * Step) - MetroPlan.GroundHeight(pos - Vector2.right * Step);
-                    float dz = MetroPlan.GroundHeight(pos + Vector2.up * Step) - MetroPlan.GroundHeight(pos - Vector2.up * Step);
+                    colors[at] = GroundTint(pos, height, urban);
+                    float dx = urban.Height(pos + Vector2.right * Step) - urban.Height(pos - Vector2.right * Step);
+                    float dz = urban.Height(pos + Vector2.up * Step) - urban.Height(pos - Vector2.up * Step);
                     normals[at] = new Vector3(-dx, 2 * Step, -dz).normalized;
                     if (row == Intervals || col == Intervals) continue;
                     indices[index++] = at; indices[index++] = at + stride; indices[index++] = at + 1;
@@ -67,10 +67,23 @@ namespace HelixCity.EditorArt
             return existing;
         }
 
-        static Color GroundTint(Vector2 p, float h)
+        static Color GroundTint(Vector2 p, float h, UrbanSubdivision urban)
         {
             float noise = Mathf.PerlinNoise((p.x + 2000)*.008f, (p.y + 2000)*.008f);
             var park = Color.Lerp(new Color(.19f,.243f,.125f),new Color(.40f,.45f,.24f),noise);
+            if (urban.UrbanGround(p,out int district))
+            {
+                Color zone = district switch
+                {
+                    1 => new Color(.46f,.39f,.32f),
+                    2 => new Color(.43f,.41f,.37f),
+                    3 => new Color(.40f,.34f,.29f),
+                    4 => new Color(.43f,.46f,.43f),
+                    5 => new Color(.50f,.47f,.41f),
+                    _ => new Color(.49f,.48f,.43f)
+                };
+                return zone*(.88f+noise*.22f);
+            }
             var sand = Color.Lerp(new Color(.51f,.46f,.34f),new Color(.69f,.61f,.45f),noise);
             var rock = Color.Lerp(new Color(.31f,.32f,.30f),new Color(.52f,.49f,.42f),noise);
             float beach = 1 - Mathf.SmoothStep(0,1,Mathf.InverseLerp(-2f,31f,MetroPlan.CoastDistance(p)));

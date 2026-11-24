@@ -34,6 +34,7 @@ namespace HelixCity.EditorArt
         readonly Material[][] palette;
         readonly Material[] skyline;
         public int Count { get; private set; }
+        public int[] Counts { get; } = new int[6];
         public const int TemplateCount = 15;
 
         public MetroArchitecture(Material[] walls, Material[] glass, Material trim, Material[] skyline)
@@ -60,10 +61,11 @@ namespace HelixCity.EditorArt
             public Matrix4x4 Matrix => Matrix4x4.TRS(position,Quaternion.Euler(0,yaw,0),scale);
         }
 
-        public void Place(Transform world, int seed, List<SectorReference> sectors, List<EditorBuildSettingsScene> buildScenes)
+        public void Place(Transform world, int seed, List<SectorReference> sectors, List<EditorBuildSettingsScene> buildScenes, UrbanSubdivision urban)
         {
-            var plots = CreatePlots(seed);
+            var plots = CreatePlots(seed,urban);
             Count = plots.Count;
+            foreach (var plot in plots) Counts[plot.district]++;
             var groups = new SortedDictionary<string,List<Building>>();
             foreach (var p in plots)
             {
@@ -134,12 +136,82 @@ namespace HelixCity.EditorArt
             return existing;
         }
 
-        static List<Building> CreatePlots(int seed)
+        static List<Building> CreatePlots(int seed, UrbanSubdivision urban)
         {
             var random=new System.Random(seed ^ 0x76721);
             var plots=new List<Building>();
             var occupied=new List<(Vector2 center,float radius)>();
             var counts=new int[DistrictStyles.Length];
+            // Establish frontages across each district before using the remaining
+            // capacity to fill more bays on individual streets.
+            for(int pass=0;pass<3;pass++)
+            foreach (var block in urban.Blocks)
+            {
+                if (block.civic) continue;
+                int placed=0, budget=pass==0?2:pass==1?3:int.MaxValue;
+                for(int i=0;i<block.ring.Count && placed<budget;i++)
+                {
+                    Vector2 a=block.ring[i], b=block.ring[(i+1)%block.ring.Count];
+                    float length=(b-a).magnitude;
+                    if (length<34) continue;
+                    Vector2 tangent=(b-a)/length, inward=new Vector2(-tangent.y,tangent.x);
+                    bool industrial=block.district is 2 or 5;
+                    float planWidth=industrial?30:19, planDepth=industrial?24:16;
+                    float setbacks=urban.RoadHalfWidth(a,b)+5.2f;
+                    int bays=Mathf.FloorToInt((length-14)/(planWidth+4));
+                    if (bays==0) continue;
+                    for(int bay=0;bay<bays && placed<budget;bay++)
+                    {
+                        // The longest street edge leaves an opening for rear court access.
+                        bool longest=true;
+                        for(int edge=0;edge<block.ring.Count;edge++)
+                            if((block.ring[edge]-block.ring[(edge+1)%block.ring.Count]).sqrMagnitude>length*length+.1f)
+                            { longest=false;break; }
+                        if(longest && bays>=3 && bay==bays/2) continue;
+                        var frontage=a+tangent*((bay+.5f)*length/bays);
+                        var site=frontage+inward*(setbacks+planDepth/2);
+                        var corners=new Vector2[4];
+                        bool fits=true;
+                        for(int corner=0;corner<4;corner++)
+                        {
+                            corners[corner]=site+tangent*((corner%2==0?-1:1)*(planWidth/2+1))
+                                +inward*((corner<2?-1:1)*(planDepth/2+1));
+                            if(corners[corner].x>1170 && Mathf.Abs(corners[corner].y+646)<26 ||
+                                !UrbanSubdivision.Contains(block.ring,corners[corner]) ||
+                                MetroPlan.CoastDistance(corners[corner])<25) { fits=false; break; }
+                        }
+                        if(!fits || UrbanSubdivision.InsideCore(site,220)) continue;
+                        // Clearance from every street includes the width of its sidewalk.
+                        foreach(var point in corners)
+                        {
+                            if(urban.Streets.Exists(r=>UrbanSubdivision.Distance(point,r)<r.width*.5f+2.1f) ||
+                                urban.Arterials.Exists(r=>UrbanSubdivision.Distance(point,r)<r.width*.5f+2.6f))
+                            { fits=false; break; }
+                        }
+                        if(!fits) continue;
+                        float radius=Mathf.Sqrt(planWidth*planWidth+planDepth*planDepth)/2;
+                        if(occupied.Exists(p=>(p.center-site).sqrMagnitude < (p.radius+radius+1)*(p.radius+radius+1))) continue;
+                        int district=block.district;
+                        int limit=MetroPlan.Districts[district].target-(district==0?32:0);
+                        if(counts[district]>=limit) continue;
+                        var styles=DistrictStyles[district];
+                        int style=styles[counts[district]++%styles.Length];
+                        float height=Range(random,MinimumHeight[style],MaximumHeight[style]);
+                        if(district==1) height=Mathf.Clamp(height*.76f,9,43);
+                        if(district==3) height=Mathf.Clamp(height,13,52);
+                        if(district==4) height=Mathf.Clamp(height,14,72);
+                        if(district is 2 or 5) height=Mathf.Clamp(height*.82f,9,34);
+                        float ground=urban.Height(site);
+                        foreach(var point in corners) ground=Mathf.Min(ground,urban.Height(point));
+                        if(urban.Height(site)-ground>3.5f) { counts[district]--; continue; }
+                        float yaw=Mathf.Atan2(inward.x,inward.y)*Mathf.Rad2Deg;
+                        plots.Add(new Building(style,district,new Vector3(site.x,ground-.65f,site.y),
+                            new Vector3(planWidth,height,planDepth),yaw));
+                        occupied.Add((site,radius));
+                        placed++;
+                    }
+                }
+            }
             foreach (var road in MetroPlan.Roads)
             {
                 if (road.bridge) continue;
@@ -153,7 +225,9 @@ namespace HelixCity.EditorArt
                         float width=Range(random,25,43), depth=Range(random,21,35);
                         var midpoint=a+direction*distance+right*(side*(road.width*.5f+10+depth*.5f));
                         float radius=Mathf.Sqrt(width*width+depth*depth)*.5f;
-                        if (Mathf.Max(Mathf.Abs(midpoint.x),Mathf.Abs(midpoint.y)) < 205+radius ||
+                        if (midpoint.x>1150 && Mathf.Abs(midpoint.y+646)<radius+25 || urban.UrbanGround(midpoint,out _) || urban.Streets.Exists(r=>
+                            UrbanSubdivision.Distance(midpoint,r)<radius+r.width*.5f+4) ||
+                            Mathf.Max(Mathf.Abs(midpoint.x),Mathf.Abs(midpoint.y)) < 205+radius ||
                             MetroPlan.CoastDistance(midpoint) < radius+15) continue;
                         bool obstructed=false;
                         foreach (var other in MetroPlan.Roads)
@@ -166,13 +240,14 @@ namespace HelixCity.EditorArt
                             if (Vector2.Distance(previous.center,midpoint) < previous.radius+radius+4)
                             { obstructed=true; break; }
                         if (obstructed) continue;
-                        int district = DistrictAt(midpoint);
+                        int district = UrbanSubdivision.DistrictAt(midpoint);
                         var styles=DistrictStyles[district];
+                        int limit=MetroPlan.Districts[district].target-(district==0?32:0);
+                        if(counts[district]>=limit) continue;
                         int style=styles[counts[district]++%styles.Length];
-                        if (counts[district] > (district==0?44:district==1?39:district==2?24:district==3?25:district==4?24:24)) continue;
                         float height=Range(random,MinimumHeight[style],MaximumHeight[style]);
                         if (district!=0 && style!=1) height*=.95f;
-                        float elevation=MetroPlan.GroundHeight(midpoint)-1.6f;
+                        float elevation=urban.Height(midpoint)-1.6f;
                         float yaw=Mathf.Atan2(direction.x,direction.y)*Mathf.Rad2Deg-90;
                         plots.Add(new Building(style,district,new Vector3(midpoint.x,elevation,midpoint.y),
                             new Vector3(width,height,depth),yaw));
@@ -180,20 +255,6 @@ namespace HelixCity.EditorArt
                     }
             }
             return plots;
-        }
-
-        static int DistrictAt(Vector2 site)
-        {
-            int district=0;
-            float best=float.PositiveInfinity;
-            for (int i=0; i<MetroPlan.Districts.Length; i++)
-            {
-                var d=MetroPlan.Districts[i];
-                float score=Vector2.Scale(site-d.hub,new Vector2(1/d.bounds.x,1/d.bounds.y)).sqrMagnitude;
-                if (score>=best) continue;
-                best=score; district=i;
-            }
-            return district;
         }
 
         static float Range(System.Random random,float a,float b) => Mathf.Lerp(a,b,(float)random.NextDouble());
@@ -308,6 +369,31 @@ namespace HelixCity.EditorArt
                 Mass(0,0,0,.045f,.99f,.93f,0);
                 Mass(-.12f,-.448f,.035f,.105f,.21f,.058f,glass);
                 Mass(-.12f,-.488f,.104f,.123f,.25f,.10f,trim);
+                // Change the ground-floor rhythm from the upper glass. The entrance
+                // plane is offset from the wall and flanked by repeated structural piers.
+                for(int bay=-2;bay<=2;bay++)
+                {
+                    float x=bay*.176f;
+                    Mass(x,-.477f,.034f,.112f,.021f,.054f,trim);
+                    if(bay<2) Mass(x+.088f,-.482f,.043f,.093f,.129f,.014f,glass);
+                }
+                if(kind is 0 or 1 or 2 or 6)
+                {
+                    Mass(0,0,.12f,.137f,.96f,.89f,trim);
+                    for(int fin=-2;fin<=2;fin++)
+                        Mass(fin*.147f,-.421f,.15f,.48f,.022f,.032f,trim);
+                }
+                else if(kind is 3 or 4 or 11)
+                {
+                    Mass(0,-.32f,.19f,.23f,.91f,.115f,trim);
+                    for(int window=-2;window<=2;window++)
+                        Mass(window*.165f,-.383f,.24f,.34f,.098f,.025f,glass);
+                }
+                else
+                {
+                    Mass(-.29f,-.44f,.035f,.093f,.23f,.040f,trim);
+                    Mass(.30f,-.45f,.092f,.13f,.26f,.07f,trim);
+                }
             }
             return mesh;
         }

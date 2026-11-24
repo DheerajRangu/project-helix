@@ -16,7 +16,9 @@ public static class HelixPhase3Capture
     const string Key = "Helix.Phase3.Capture";
     const string MetroKey = "Helix.Phase4.Capture";
     static bool metro;
-    static string Output => metro ? "Screenshots/Phase4" : "Screenshots/Phase3";
+    static bool urban;
+    const string UrbanKey="Helix.Phase5.Capture";
+    static string Output => urban ? "Screenshots/Phase5" : metro ? "Screenshots/Phase4" : "Screenshots/Phase3";
     static readonly Stack<IEnumerator> sequence = new();
     static AsyncOperation pendingScene;
     static int frame = -1;
@@ -27,6 +29,7 @@ public static class HelixPhase3Capture
         if (SessionState.GetBool(Key, false))
         {
             metro = SessionState.GetBool(MetroKey,false);
+            urban = SessionState.GetBool(UrbanKey,false);
             timeout = EditorApplication.timeSinceStartup + 180;
             EditorApplication.update += Tick;
         }
@@ -34,10 +37,11 @@ public static class HelixPhase3Capture
 
     public static void Run() => Begin(false);
     public static void RunMetropolis() => Begin(true);
+    public static void RunNeighborhoods() => Begin(true,true);
 
-    static void Begin(bool captureMetro)
+    static void Begin(bool captureMetro,bool captureUrban=false)
     {
-        metro = captureMetro;
+        metro = captureMetro; urban=captureUrban;
         if (!Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("Run the capture from a separate batch Editor.");
         if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
@@ -50,6 +54,7 @@ public static class HelixPhase3Capture
         Object.FindFirstObjectByType<ChunkStreamingController>().gameObject.SetActive(false);
         SessionState.SetBool(Key, true);
         SessionState.SetBool(MetroKey,metro);
+        SessionState.SetBool(UrbanKey,urban);
         timeout = EditorApplication.timeSinceStartup + 180;
         EditorApplication.update += Tick;
         EditorApplication.EnterPlaymode();
@@ -91,6 +96,7 @@ public static class HelixPhase3Capture
     {
         SessionState.EraseBool(Key);
         SessionState.EraseBool(MetroKey);
+        SessionState.EraseBool(UrbanKey);
         EditorApplication.update -= Tick;
         EditorApplication.Exit(code);
     }
@@ -153,6 +159,19 @@ public static class HelixPhase3Capture
         Shot(camera,"11-blackwall-foundation",new Vector3(-204,188,510),new Vector3(-60,28,753),60);
         yield return DetailAt(new Vector2(1010,-509),loadedDetail);
         Shot(camera,"12-stormgate-harbor-foundation",new Vector3(881,187,-787),new Vector3(1010,13,-509),60);
+        if (urban)
+        {
+            Shot(camera,"17-cargo-quay",new Vector3(1450,92,-718),new Vector3(1270,5,-645),56);
+            Shot(camera,"18-downtown-block-plan",new Vector3(-140,525,316),new Vector3(-157,0,288),53);
+            foreach(var name in new[]{"Liberty Square","Titan Power Station","Spine Nest","Blackwall Citadel"})
+            {
+                var site=GameObject.Find(name);
+                if(!site) continue;
+                var p=site.transform.position;
+                yield return DetailAt(MetroPlan.Flat(p),loadedDetail);
+                Shot(camera,name.ToLowerInvariant().Replace(' ','-'),p+new Vector3(60,48,-66),p+new Vector3(0,9,0),62);
+            }
+        }
         yield return ClearDetails(loadedDetail);
         Shot(camera,"13-liberty-park",new Vector3(-156,5,-136),new Vector3(-116,1.5f,-119),68);
         environment.hour=20;

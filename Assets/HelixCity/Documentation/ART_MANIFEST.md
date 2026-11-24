@@ -11,7 +11,7 @@ These scans were imported in Phase 3. Phase 4 adds original Unity mesh and textu
 
 ## Generated art
 
-- `Assets/HelixCity/Art/Metropolis/` contains terrain tile meshes and the shoreline texture, architectural shell pairs, merged skyline meshes, transport meshes, and Liberty Park assets. Source is `Assets/HelixCity/Editor/Metropolis/`.
+- `Assets/HelixCity/Art/Metropolis/` contains terrain tile meshes and the shoreline texture, architectural shell pairs, merged skyline meshes, transport meshes, Liberty Park, four civic sites and the Stormgate container and gantry mesh. Phase 5 added local roads and courts and expanded the near façade meshes. Source is `Assets/HelixCity/Editor/Metropolis/`.
 - `Assets/HelixCity/Art/EnvironmentKit/` contains the Phase 3 storefronts, trees and rooftop condenser. These continue to use the documented material and tree LOD setup.
 - `Assets/HelixCity/Art/StreetModels/` contains the current original player, civilian and vehicle placeholders. The two Stormgate vehicles reuse existing prefabs.
 

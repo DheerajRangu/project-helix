@@ -12,7 +12,9 @@ namespace HelixCity
         public ChunkStreamingController streaming;
         public WorldConfiguration configuration;
         public bool mapOpen;
+        public DevelopmentProfile profiler;
         List<BuildingPlot> plots;
+        UrbanSubdivision urban;
         Vector2 waypoint;
         bool hasWaypoint;
         Vector2 pan;
@@ -22,7 +24,7 @@ namespace HelixCity
         readonly RaycastHit[] groundHits = new RaycastHit[24];
         string saveStatus="";
         [Serializable] sealed class Save { public int version=1; public int seed; public Vector3 position; public float hour; public int quality; public bool hasWaypoint; public Vector2 waypoint; }
-        void Awake() { plots=CityLayout.Create(configuration.seed); }
+        void Awake() { plots=CityLayout.Create(configuration.seed); urban=UrbanSubdivision.Build(configuration.seed); }
         public void ToggleMap() => mapOpen = !mapOpen;
         void Update()
         {
@@ -71,6 +73,9 @@ namespace HelixCity
                     var size = district.bounds * (area.width / MapExtent * zoom);
                     Draw(new Rect(center.x-size.x/2,center.y-size.y/2,size.x,size.y), new Color(.115f,.18f,.19f));
                 }
+            foreach (var road in urban.Streets)
+                MapRoad(new Vector3(road.a.x,0,road.a.y),new Vector3(road.b.x,0,road.b.y),
+                    area,new Color(.30f,.42f,.44f),mapOpen?1:2);
             foreach (var road in MetroPlan.Roads)
                 MapRoad(MetroPlan.Nodes[road.a],MetroPlan.Nodes[road.b],area,
                     road.bridge ? new Color(.95f,.67f,.27f) : new Color(.42f,.56f,.59f), mapOpen?2:3);
@@ -186,6 +191,11 @@ namespace HelixCity
                 if(q!=environment.quality) environment.SetQuality(q);
                 if(GUILayout.Button("Save")) SaveWorld(); if(GUILayout.Button("Load")) LoadWorld();
                 if(GUILayout.Button("Return to plaza")) player.Teleport(new Vector3(0,3,-52));
+                if (profiler)
+                {
+                    if (!profiler.Recording && GUILayout.Button("Record 90 s profile")) profiler.Begin();
+                    if (!string.IsNullOrEmpty(profiler.Status)) GUILayout.Label(profiler.Status);
+                }
                 GUILayout.Label(saveStatus); GUILayout.EndArea();
             }
         }
