@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using HelixCity;
+using HelixCity.EditorArt;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -38,7 +39,8 @@ public static class CityProjectBuilder
         if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
         ConfigurePipeline();
         asphalt=UrbanMat("Asphalt", new Color(.21f,.22f,.23f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
-        concrete=UrbanMat("Concrete", new Color(.66f,.63f,.57f), "Paving", new Vector2(3.2f,3.2f), .27f);
+        concrete=Mat("Concrete", new Color(.92f,.90f,.86f), "Helix/Urban Surface");
+        UrbanMaterialTiles.ApplyScanned(concrete, "pavement_01", new Vector2(3.6f,3.6f));
         trim=Mat("Structural steel",new Color(.18f,.21f,.23f));
         var glazing=new[] {
             Mat("Facade Atlantic",new Color(.23f,.37f,.43f),"Helix/Facade"),
@@ -47,7 +49,8 @@ public static class CityProjectBuilder
             Mat("Facade champagne",new Color(.44f,.37f,.29f),"Helix/Facade")
         };
         accent=Mat("Helix copper",new Color(.77f,.24f,.09f)); grass=Mat("Park",new Color(.18f,.29f,.14f)); metal=Mat("Metal",new Color(.28f,.32f,.34f));
-        var white=Mat("Markings",new Color(.85f,.83f,.68f)); var brick=UrbanMat("Brick",new Color(.53f,.30f,.24f),"Brick",new Vector2(2.0f,1.45f),.18f);
+        var white=Mat("Markings",new Color(.85f,.83f,.68f)); var brick=Mat("Brick", new Color(.96f,.90f,.86f), "Helix/Urban Surface");
+        UrbanMaterialTiles.ApplyScanned(brick, "brick_wall_001", new Vector2(3,3));
         var shopEnamel = new[] {
             Mat("Orris forest green enamel", new Color(.22f,.40f,.29f)),
             Mat("Switchback oxblood enamel", new Color(.53f,.17f,.13f)),
@@ -68,13 +71,15 @@ public static class CityProjectBuilder
         var sand = Mat("Estuary wet sand", new Color(.52f,.44f,.32f));
         MarkStatic(EstuaryCoastMesh.Place(world, bank, riprap, sand));
         RenderSettings.skybox=Mat("Estuary sky",Color.white,"Helix/Estuary Sky");
+        var bark = UrbanMat("Avenue bark", new Color(.32f,.24f,.17f), "Asphalt", new Vector2(.64f,.95f), .11f);
+        var avenueTrees = new AvenueTreeKit(bark);
         Roads(world,white,signalRed,signalAmber,signalGreen);
-        AddPlazaStreet(world, white);
+        AddPlazaStreet(world, white, avenueTrees);
         Geometry.Box("Liberty pocket park",world,new Vector3(-120,.12f,-120),new Vector3(91,.24f,91),grass);
         Geometry.Box("Park walk east",world,new Vector3(-120,.26f,-120),new Vector3(91,.08f,4),concrete);
         Geometry.Box("Park walk north",world,new Vector3(-120,.26f,-120),new Vector3(4,.08f,91),concrete);
         for(int x=-1;x<=1;x+=2) for(int z=-1;z<=1;z+=2) for(int k=0;k<3;k++)
-            Tree(world,new Vector3(-120+x*(18+k*9),0,-120+z*24));
+            avenueTrees.Place(world, new Vector3(-120+x*(18+k*9),.24f,-120+z*24), k, 1.25f, 29*k+51*z);
         Geometry.Box("Tower plaza",world,new Vector3(0,.1f,0),new Vector3(91,.2f,91),concrete);
         WaterfrontDressing.Place(world, concrete, metal, Mat("Weathered timber",new Color(.39f,.25f,.14f)), grass);
         var sun=new GameObject("Sun").AddComponent<Light>(); sun.type=LightType.Directional; sun.shadows=LightShadows.Soft;
@@ -92,6 +97,14 @@ public static class CityProjectBuilder
         var hud=new GameObject("Navigation and development controls").AddComponent<CityHUD>(); hud.player=movement; hud.environment=env; hud.streaming=streaming; hud.configuration=config;
         string bootstrapPath=Root+"Scenes/Downtown.unity";
         EditorSceneManager.SaveScene(bootstrap,bootstrapPath); buildScenes.Add(new EditorBuildSettingsScene(bootstrapPath,true));
+        var shopMetal = Mat("Storefront anodized aluminium", new Color(.30f,.32f,.31f));
+        shopMetal.SetFloat("_Metallic", .61f);
+        shopMetal.SetFloat("_Smoothness", .43f);
+        var shopGlass = Mat("Smoked shop display glazing", new Color(.15f,.21f,.23f));
+        shopGlass.SetFloat("_Smoothness", .74f);
+        shopGlass.SetFloat("_Metallic", .26f);
+        var storefronts = new StorefrontKit(shopMetal, shopGlass, concrete);
+        var roofServices = new RoofServiceKit(shopMetal, trim);
         var refs=new List<SectorReference>();
         for(int sx=0;sx<4;sx++) for(int sz=0;sz<4;sz++)
         {
@@ -103,6 +116,11 @@ public static class CityProjectBuilder
                 var p=plots[i];
                 if(Mathf.Clamp(Mathf.FloorToInt((p.center.x+200)/100),0,3)!=sx || Mathf.Clamp(Mathf.FloorToInt((p.center.z+200)/100),0,3)!=sz) continue;
                 var building=ModularBuildingGenerator.Create(p,p.style==0?brick:trim,metal,glazing[p.variant%glazing.Length],p.shop?shopEnamel[p.variant]:accent);
+                if (p.shop && p.variant != 0) storefronts.Apply(building, p, brick, shopEnamel[p.variant]);
+                if (p.landmark)
+                    roofServices.Place(building, new Vector3(7, p.size.y + 40.24f, 5));
+                else if (p.shop && p.variant != 0)
+                    roofServices.Place(building, new Vector3(-7, p.size.y + .24f, -3));
                 MarkStatic(building);
                 SceneManager.MoveGameObjectToScene(building,scene); building.transform.SetParent(sector.transform,true);
                 PrefabUtility.SaveAsPrefabAssetAndConnect(building,Root+$"Prefabs/Buildings/Building_{i:00}.prefab",InteractionMode.AutomatedAction);
@@ -222,21 +240,19 @@ public static class CityProjectBuilder
             }
         }
     }
-    static void AddPlazaStreet(Transform parent, Material white)
+    static void AddPlazaStreet(Transform parent, Material white, AvenueTreeKit trees)
     {
         var curb = UrbanMat("Plaza granite curb", new Color(.52f,.52f,.48f), "Paving", new Vector2(4,4), .26f);
         var patch = UrbanMat("Repaired asphalt", new Color(.145f,.15f,.15f), "Asphalt", new Vector2(1.4f,1.4f), .13f);
         var dark = Mat("Street cast iron", new Color(.13f,.16f,.17f));
         var timber = Mat("Street oiled wood", new Color(.38f,.22f,.11f));
         var soil = Mat("Planter soil", new Color(.24f,.16f,.10f));
-        var foliage = Mat("Plaza tree leaves", new Color(.21f,.34f,.13f));
-        var foliageLight = Mat("Plaza tree tips", new Color(.35f,.46f,.19f));
         var lamp = SignalMaterial("Warm plaza diffuser", new Color(.9f,.68f,.41f));
         lamp.SetColor("_EmissionColor", new Color(.75f,.40f,.15f));
 
         var street = new GameObject("Switchback Street streetscape").transform;
         street.SetParent(parent, false);
-        PlazaStreetDressing.Place(street, white, curb, patch, dark, timber, soil, foliage, foliageLight, lamp);
+        PlazaStreetDressing.Place(street, white, curb, patch, dark, timber, soil, trees, lamp);
         MarkStatic(street.gameObject);
     }
 
@@ -260,11 +276,6 @@ public static class CityProjectBuilder
         return lens.GetComponent<Renderer>();
     }
 
-    static void Tree(Transform parent,Vector3 p)
-    {
-        Geometry.Box("Tree trunk",parent,p+Vector3.up*2,new Vector3(.45f,4,.45f),trim);
-        var crown=GameObject.CreatePrimitive(PrimitiveType.Sphere); crown.name="Procedural canopy"; crown.transform.SetParent(parent,false); crown.transform.localPosition=p+Vector3.up*5; crown.transform.localScale=new Vector3(5,5,5); crown.GetComponent<Renderer>().sharedMaterial=grass; UnityEngine.Object.DestroyImmediate(crown.GetComponent<Collider>());
-    }
     static void Population(Transform parent,WorldConfiguration config)
     {
         new HelixCity.EditorArt.PopulationArt().Populate(parent,config);
@@ -320,7 +331,21 @@ public static class CityProjectBuilder
             foreach(var renderer in go.GetComponentsInChildren<Renderer>()) foreach(var mat in renderer.sharedMaterials)
                 if(!mat || !mat.shader || !mat.shader.isSupported) errors.Add(go.name+": missing/unsupported material");
         }
+        var kitAssets = AssetDatabase.FindAssets("t:Mesh", new[] { EnvironmentMesh.Folder });
+        if (kitAssets.Length != 12) errors.Add($"Expected 12 baked pilot meshes, found {kitAssets.Length}.");
+        foreach (string id in kitAssets)
+        {
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(AssetDatabase.GUIDToAssetPath(id));
+            if (!mesh || mesh.vertexCount == 0) { errors.Add("Missing or empty pilot mesh " + id); continue; }
+            var uvs = mesh.uv;
+            if (uvs.Length != mesh.vertexCount) errors.Add(mesh.name + ": incomplete UVs");
+            foreach (Vector2 uv in uvs)
+                if (float.IsNaN(uv.x) || float.IsInfinity(uv.x) || float.IsNaN(uv.y) || float.IsInfinity(uv.y))
+                { errors.Add(mesh.name + ": invalid UVs"); break; }
+            for (int slot = 0; slot < mesh.subMeshCount; slot++)
+                if (mesh.GetIndexCount(slot) == 0) errors.Add(mesh.name + ": empty material slot " + slot);
+        }
         if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
-        Debug.Log($"HELIX static validation passed: 100 deterministic layouts, {guids.Length} building prefabs and {EditorBuildSettings.scenes.Length} scenes. Play-mode/mobile validation is separate.");
+        Debug.Log($"HELIX static validation passed: 100 deterministic layouts, {guids.Length} building prefabs, {kitAssets.Length} pilot meshes and {EditorBuildSettings.scenes.Length} scenes. Play-mode/mobile validation is separate.");
     }
 }

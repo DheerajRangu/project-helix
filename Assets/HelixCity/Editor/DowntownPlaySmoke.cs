@@ -174,10 +174,91 @@ public static class DowntownPlaySmoke
             RestoreCamera();
         }
 
+        stage = "observation lift round trip";
+        var lift = ObservationLift.Active;
+        Check(lift && !lift.TryRide(player), "The observation lift refuses riders outside its two approach areas.");
+        player.Teleport(lift.StreetPosition);
+        Check(lift.TryRide(player), "The observation lift carries the explorer from the plaza to the observation deck.");
+        while (!motor.isGrounded) yield return null;
+        Check(Vector3.Distance(player.transform.position, lift.RoofPosition) < .4f,
+            "The explorer stands on the observation deck after the lift ride.");
+        Check(lift.TryRide(player) && lift.IsNearStreet(player.transform.position),
+            "The roof lift returns the explorer to the plaza with developer flight off.");
+
+        stage = "streamed pilot assets and occluded sign";
+        while (!Loaded("Sector_2_1")) yield return null;
+        var market = GameObject.Find("Quay Market");
+        Check(market && market.GetComponentInChildren<DepthSign>(), "Quay Market loads with its depth-tested sign.");
+        if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+            CheckSignOcclusion(market.transform.Find("Street and roof detail/QUAY MARKET").GetComponent<MeshRenderer>());
+
         stage = "sector loading and unloading after crossing the city";
         player.Teleport(new Vector3(170, 3, 170));
         while (!Loaded("Sector_3_3") || Loaded("Sector_0_0") || !motor.isGrounded) yield return null;
         Check(player.transform.position.y > -1, "After crossing Downtown the northeast sector loads, the southwest unloads, and the explorer lands.");
+    }
+
+    static void CheckSignOcclusion(MeshRenderer sign)
+    {
+        const int isolationLayer = 30;
+        var originalLayer = sign.gameObject.layer;
+        var cameraObject = new GameObject("Sign depth check camera");
+        var camera = cameraObject.AddComponent<Camera>();
+        camera.enabled = false;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.cullingMask = 1 << isolationLayer;
+        camera.fieldOfView = 35;
+        camera.transform.position = sign.transform.position + Vector3.back * 5;
+        camera.transform.rotation = Quaternion.identity;
+        var occluder = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        occluder.layer = isolationLayer;
+        occluder.transform.position = sign.transform.position + Vector3.back * 2;
+        occluder.transform.localScale = new Vector3(12,5,.3f);
+        var target = RenderTexture.GetTemporary(180, 100, 24);
+        var image = new Texture2D(180,100,TextureFormat.RGB24,false);
+        var previous = RenderTexture.active;
+        try
+        {
+            sign.gameObject.layer = isolationLayer;
+            occluder.SetActive(false);
+            sign.enabled = false;
+            var blank = Frame();
+            sign.enabled = true;
+            Check(Different(blank, Frame()), "The market sign renders visible glyphs with a clear line of sight.");
+            occluder.SetActive(true);
+            sign.enabled = false;
+            var covered = Frame();
+            sign.enabled = true;
+            Check(!Different(covered, Frame()), "An opaque foreground object fully occludes the market sign.");
+        }
+        finally
+        {
+            sign.enabled = true;
+            sign.gameObject.layer = originalLayer;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Object.DestroyImmediate(occluder);
+            Object.DestroyImmediate(cameraObject);
+            Object.DestroyImmediate(image);
+        }
+
+        Color32[] Frame()
+        {
+            RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = target });
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0,0,180,100),0,0);
+            image.Apply();
+            return image.GetPixels32();
+        }
+
+        static bool Different(Color32[] first, Color32[] second)
+        {
+            for (int i = 0; i < first.Length; i++)
+                if (Mathf.Abs(first[i].r - second[i].r) > 5 || Mathf.Abs(first[i].g - second[i].g) > 5
+                    || Mathf.Abs(first[i].b - second[i].b) > 5) return true;
+            return false;
+        }
     }
 
     static void CaptureImage()

@@ -21,7 +21,13 @@ namespace HelixCity
         [Serializable] sealed class Save { public int version=1; public int seed; public Vector3 position; public float hour; public int quality; public bool hasWaypoint; public Vector2 waypoint; }
         void Awake() { plots=CityLayout.Create(configuration.seed); }
         public void ToggleMap() => mapOpen = !mapOpen;
-        void Update() { if(Keyboard.current!=null && Keyboard.current.mKey.wasPressedThisFrame) ToggleMap(); }
+        void Update()
+        {
+            if (Keyboard.current == null) return;
+            if (Keyboard.current.mKey.wasPressedThisFrame) ToggleMap();
+            if (!mapOpen && Keyboard.current.eKey.wasPressedThisFrame && ObservationLift.Active)
+                ObservationLift.Active.TryRide(player);
+        }
         Vector2 MapPoint(Vector3 p, Rect rect) => rect.center + new Vector2(p.x,-p.z)*rect.width/440*zoom+pan;
         void Draw(Rect rect, Color color) { var old=GUI.color; GUI.color=color; GUI.DrawTexture(rect,Texture2D.whiteTexture); GUI.color=old; }
         void Map(Rect rect)
@@ -72,7 +78,15 @@ namespace HelixCity
                 var data=JsonUtility.FromJson<Save>(File.ReadAllText(path));
                 if(data.version!=1 || data.seed!=configuration.seed) { saveStatus="Save version/seed differs; regenerate matching city first"; return; }
                 // Start on retained ground while sectors load, avoiding a fall through an unloaded rooftop.
-                var p=data.position; p.y=3; player.Teleport(p); environment.hour=data.hour; environment.SetQuality(data.quality); hasWaypoint=data.hasWaypoint; waypoint=data.waypoint; saveStatus="Loaded at ground level";
+                var p=data.position;
+                p.y=3;
+                foreach (var plot in plots)
+                {
+                    if (!plot.landmark || !plot.Bounds.Contains(p)) continue;
+                    p = new Vector3(plot.center.x, 3, plot.center.z - plot.size.z/2 - 4.15f);
+                    break;
+                }
+                player.Teleport(p); environment.hour=data.hour; environment.SetQuality(data.quality); hasWaypoint=data.hasWaypoint; waypoint=data.waypoint; saveStatus="Loaded at ground level";
             } catch(Exception e) { saveStatus="Load failed: "+e.Message; }
         }
         void OnGUI()
@@ -90,6 +104,15 @@ namespace HelixCity
             }
             else Map(new Rect(20,95,170,170));
             if(hasWaypoint) GUI.Label(new Rect(20,270,300,25),$"Waypoint {Vector2.Distance(waypoint,new Vector2(player.transform.position.x,player.transform.position.z)):0} m");
+            var lift = ObservationLift.Active;
+            if (!mapOpen && lift)
+            {
+                bool toRoof = lift.IsNearStreet(player.transform.position);
+                bool toStreet = lift.IsNearRoof(player.transform.position);
+                if ((toRoof || toStreet) && GUI.Button(new Rect(Screen.width / 2 - 105, 18, 210, 44),
+                    toRoof ? "OBSERVATION DECK [E]" : "RETURN TO PLAZA [E]"))
+                    lift.TryRide(player);
+            }
             if(Debug.isDebugBuild && !mapOpen)
             {
                 GUILayout.BeginArea(new Rect(20,305,220,350),GUI.skin.box);

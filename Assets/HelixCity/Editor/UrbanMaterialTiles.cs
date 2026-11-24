@@ -22,6 +22,35 @@ internal static class UrbanMaterialTiles
         EditorUtility.SetDirty(material);
     }
 
+    public static void ApplyScanned(Material material, string name, Vector2 metres)
+    {
+        string prefix = $"Assets/HelixCity/Art/ThirdParty/PolyHaven/{name}";
+        material.SetTexture("_BaseMap", LoadScan(prefix + "_diffuse.jpg", TextureImporterType.Default, true));
+        material.SetTexture("_BumpMap", LoadScan(prefix + "_nor_gl.jpg", TextureImporterType.NormalMap, false));
+        material.SetTexture("_SurfaceMap", LoadScan(prefix + "_arm.jpg", TextureImporterType.Default, false));
+        material.SetVector("_TileMeters", new Vector4(metres.x, metres.y, 0, 0));
+        material.SetFloat("_ScannedSurface", 1);
+        material.EnableKeyword("_HELIX_SCANNED_SURFACE");
+        EditorUtility.SetDirty(material);
+    }
+
+    static Texture2D LoadScan(string path, TextureImporterType type, bool sRGB)
+    {
+        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (!importer) throw new FileNotFoundException("Missing locally imported CC0 texture", path);
+        if (importer.textureType != type || importer.sRGBTexture != sRGB || importer.anisoLevel != 2
+            || importer.maxTextureSize != 1024)
+        {
+            importer.textureType = type;
+            importer.sRGBTexture = sRGB;
+            importer.anisoLevel = 2;
+            importer.maxTextureSize = 1024;
+            importer.textureCompression = TextureImporterCompression.Compressed;
+            importer.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
     static void Generate(string name, string albedoPath, string normalPath)
     {
         var albedo = new Texture2D(Resolution, Resolution, TextureFormat.RGB24, false);

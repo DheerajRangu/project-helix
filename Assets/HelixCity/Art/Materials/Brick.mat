@@ -11,7 +11,8 @@ Material:
   m_Shader: {fileID: 4800000, guid: 6101f2aabce0a40809b48db2cd2f5c95, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _HELIX_SCANNED_SURFACE
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
@@ -25,11 +26,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 27defbf767c684285b23b241649dbf1d, type: 3}
+        m_Texture: {fileID: 2800000, guid: 62f616534dc4441dc802e276593932b9, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: ae0e9fea39632480db4fbe2f21a60a07, type: 3}
+        m_Texture: {fileID: 2800000, guid: 1e3a24c850f6c43bfa66f38d69575610, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -66,6 +67,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
         m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SurfaceMap:
+        m_Texture: {fileID: 2800000, guid: fcd616ee977a945a0aa3357c72e84045, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
@@ -105,6 +110,7 @@ Material:
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
+    - _ScannedSurface: 1
     - _Smoothness: 0.18
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
@@ -114,11 +120,11 @@ Material:
     - _WorkflowMode: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.53, g: 0.3, b: 0.24, a: 1}
+    - _BaseColor: {r: 0.96, g: 0.9, b: 0.86, a: 1}
     - _Color: {r: 0.41, g: 0.23, b: 0.17, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.2, g: 0.2, b: 0.2, a: 1}
-    - _TileMeters: {r: 2, g: 1.45, b: 0, a: 0}
+    - _TileMeters: {r: 3, g: 3, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &593965081941221883

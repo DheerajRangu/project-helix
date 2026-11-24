@@ -1,10 +1,11 @@
 using HelixCity;
+using HelixCity.EditorArt;
 using UnityEngine;
 
 internal static class PlazaStreetDressing
 {
     public static void Place(Transform root, Material paint, Material curb, Material patch, Material iron,
-        Material wood, Material soil, Material leaf, Material leafLight, Material diffuser)
+        Material wood, Material soil, AvenueTreeKit trees, Material diffuser)
     {
         for (int side = -1; side <= 1; side += 2)
         {
@@ -30,8 +31,15 @@ internal static class PlazaStreetDressing
         Cylinder(root, "Manhole", new Vector3(-12,.045f,-61.3f), new Vector3(.82f,.018f,.82f), iron);
 
         // Fixtures sit on the sidewalk furniture strip. Leave the shop entries and central walk open.
+        int tree = 0;
         foreach (float x in new[] { -44f, -20f, 19f, 46f })
-            Tree(root, x, -48.6f, wood, soil, curb, leaf, leafLight);
+        {
+            const float z = -48.6f;
+            Box(root,"Tree bed border",x,.27f,z,1.55f,.14f,1.35f,curb);
+            Box(root,"Tree bed soil",x,.35f,z,1.35f,.05f,1.15f,soil);
+            trees.Place(root, new Vector3(x,.37f,z), tree % 3, .91f + tree * .037f, tree * 62f);
+            tree++;
+        }
         foreach (float x in new[] { -26f, 24f })
         {
             Box(root, "Bench seat", x,.68f,-48.65f,2.2f,.14f,.61f,wood,true);
@@ -60,26 +68,6 @@ internal static class PlazaStreetDressing
             light.spotAngle = 122;
             light.color = new Color(1,.73f,.46f);
             light.intensity = 0;
-        }
-    }
-
-    static void Tree(Transform root, float x, float z, Material wood, Material soil, Material curb,
-        Material leaf, Material leafLight)
-    {
-        Box(root,"Tree bed border",x,.27f,z,1.55f,.14f,1.35f,curb);
-        Box(root,"Tree bed soil",x,.35f,z,1.35f,.05f,1.15f,soil);
-        Cylinder(root,"Tree trunk",new Vector3(x,1.8f,z),new Vector3(.29f,3.1f,.29f),wood,true);
-        for (int i = 0; i < 5; i++)
-        {
-            float angle = i * 2.4f + x;
-            var offset = new Vector3(Mathf.Cos(angle)*.96f, (i%3)*.56f, Mathf.Sin(angle)*.84f);
-            var crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            crown.name = "Tree canopy cluster";
-            crown.transform.SetParent(root, false);
-            crown.transform.localPosition = new Vector3(x,3.4f,z) + offset;
-            crown.transform.localScale = new Vector3(2.3f,2.2f,2);
-            crown.GetComponent<Renderer>().sharedMaterial = i % 2 == 0 ? leaf : leafLight;
-            Object.DestroyImmediate(crown.GetComponent<Collider>());
         }
     }
 

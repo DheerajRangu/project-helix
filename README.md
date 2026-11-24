@@ -2,7 +2,7 @@
 
 Native Unity project for the first 400 × 400 metre Downtown exploration slice. It now opens and runs in Unity 6.0.23f1, with generated scenes and prefabs, passing layout validation, and a passing Editor Play Mode smoke run. It is a procedural game-graphics prototype that still needs production art and testing on real phones.
 
-The Phase 2 pilot starts at Switchback Street, on the south side of the Helix plaza. The source project includes textured road and masonry surfaces, new storefront and curb details, revised lighting, and an irregular Downtown shoreline. The existing APK in `Builds/` predates these changes. See the [Phase 2 record](Assets/HelixCity/Documentation/PHASE2.md) for the scope and the matched Unity captures.
+The Phase 3 pilot rebuilds the Switchback Records and Quay Market façades with reusable mesh assets and scanned surface textures. It adds branched trees with three LODs, depth-tested signs, and a playable observation lift. See the [Phase 3 record](Assets/HelixCity/Documentation/PHASE3.md) for regeneration, captures, and regression results. The [Phase 2 record](Assets/HelixCity/Documentation/PHASE2.md) documents the earlier street and shoreline pass.
 
 ## Open and generate
 
@@ -25,6 +25,7 @@ unity run . --editor-path "$HOME/Applications/HelixUnity/6000.0.23f1/Unity.app" 
 
 - WASD: move; Shift: sprint; Space: jump; hold right mouse button and drag: camera.
 - Mobile: left-side drag joystick; right-side drag for camera (keep clear of buttons); Jump; Sprint toggle.
+- At the call pedestal on the south side of Helix Tower, press E or tap **Observation Deck** to ride to the roof. Use the same control at the roof stop to return to the plaza.
 - M / Map button: map of the actual Downtown road and building layout. Tap to place a waypoint. Scroll / + / − zoom; right mouse drag pans. Full six-district geography is not implemented.
 - Development builds: F or panel toggles flight, Space ascends. The panel changes time, cloud/fog preset and quality, reports FPS/memory/sectors, saves/loads and returns to the plaza. Disable **Development Build** for release to exclude these controls. No combat or traversal powers are implemented.
 - Saves use `Application.persistentDataPath/helix-save.json`; loads reject mismatched world seeds. Loading restores x/z on retained ground rather than an unloaded rooftop.
@@ -71,4 +72,4 @@ Use metres, Y-up, stable pivots at ground level; apply transforms before FBX exp
 
 Generate and validate first. Android Build Support, SDK, NDK and OpenJDK are installed in the Editor. The **Helix → Build Android Development APK** command switches to Android, selects IL2CPP/ARM64, includes the generated Downtown and sector scenes, and writes `Builds/HelixCity-Android.apk`. Development builds use the debug signing key and remain suitable for profiling. Configure a private keystore and release application identifier before distribution.
 
-Built Android artifact: `Builds/HelixCity-Android.apk` (37 MB, package `com.helix.city`, minimum Android API 23, target API 35). It is a debug-signed development APK, not a Play Store release. No physical phone was connected for install or profiling. For iOS, add iOS Build Support, select IL2CPP/ARM64, set your bundle identifier, export to Xcode, choose your team/signing and test on a physical device. Apple provisioning and distribution need your developer account. The iOS export has not been produced.
+The current Phase 3 pilot build is `Builds/HelixCity-Android.apk` (52 MB, package `com.helix.city`, minimum Android API 23, target API 35). It is a debug-signed development APK for ARM64. No physical phone was connected for install or profiling. For iOS, add iOS Build Support, select IL2CPP/ARM64, set your bundle identifier, export to Xcode, choose your team/signing and test on a physical device. Apple provisioning and distribution need your developer account. The iOS export has not been produced.

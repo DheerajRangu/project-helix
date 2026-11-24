@@ -147,6 +147,13 @@ namespace HelixCity
                     .25f, 1, halfDepth * 2, trim);
             }
             Box("Observation deck service enclosure", details, -5, deck + 1.5f, -5, 3.8f, 2.7f, 4.2f, trim);
+            var lift = root.gameObject.AddComponent<ObservationLift>();
+            lift.streetStop = new Vector3(0, .12f, -d / 2 - 4.15f);
+            lift.roofStop = new Vector3(-1.5f, deck + .31f, -7.6f);
+            Box("Lift call pedestal", root, 1.42f, .58f, -d / 2 - 3.2f, .24f, 1.16f, .25f, trim);
+            Box("Lift call panel", root, 1.42f, 1.13f, -d / 2 - 3.33f, .34f, .28f, .09f, accent, false);
+            Sign("OBSERVATION LIFT", details, new Vector3(1.42f, 1.11f, -d / 2 - 3.38f), .115f);
+            Box("Roof lift return post", root, -2.6f, deck + .81f, -8.4f, .23f, 1.1f, .24f, trim);
         }
 
         static void MechanicalBand(Transform root, Transform details, float width, float depth, float height, Material trim)
@@ -168,6 +175,7 @@ namespace HelixCity
             label.characterSize = size / 5;
             label.fontSize = 48;
             label.color = new Color(.97f, .88f, .69f);
+            sign.AddComponent<DepthSign>();
         }
     }
 }

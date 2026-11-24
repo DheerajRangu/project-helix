@@ -5,6 +5,8 @@ Shader "Helix/Urban Surface"
         _BaseColor("Tint", Color) = (1,1,1,1)
         _BaseMap("Surface tile", 2D) = "white" {}
         _BumpMap("Surface normal", 2D) = "bump" {}
+        [Toggle(_HELIX_SCANNED_SURFACE)] _ScannedSurface("Use packed surface map", Float) = 0
+        _SurfaceMap("Packed ambient occlusion, roughness, metallic", 2D) = "white" {}
         _TileMeters("Tile width and height in metres", Vector) = (2,2,0,0)
         _Smoothness("Smoothness", Range(0,1)) = .2
         [HideInInspector] _Cull("Cull", Float) = 2
@@ -20,6 +22,7 @@ Shader "Helix/Urban Surface"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #pragma multi_compile_fog
+            #pragma shader_feature_local_fragment _HELIX_SCANNED_SURFACE
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -27,6 +30,7 @@ Shader "Helix/Urban Surface"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_SurfaceMap); SAMPLER(sampler_SurfaceMap);
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 float4 _TileMeters;
@@ -85,6 +89,12 @@ Shader "Helix/Urban Surface"
                 surface.albedo = _BaseColor.rgb * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
                 surface.smoothness = _Smoothness;
                 surface.occlusion = 1;
+                #if defined(_HELIX_SCANNED_SURFACE)
+                half3 arm = SAMPLE_TEXTURE2D(_SurfaceMap, sampler_SurfaceMap, uv).rgb;
+                surface.occlusion = lerp(1, arm.r, .65h);
+                surface.smoothness = 1 - arm.g;
+                surface.metallic = arm.b;
+                #endif
                 surface.alpha = 1;
                 half4 color = UniversalFragmentPBR(lighting, surface);
                 return half4(MixFog(color.rgb, input.fog), 1);
