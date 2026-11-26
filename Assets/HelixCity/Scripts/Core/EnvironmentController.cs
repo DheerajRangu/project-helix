@@ -7,6 +7,7 @@ namespace HelixCity
         public WorldConfiguration configuration;
         public Light sun;
         public Light[] plazaLights;
+        public ReflectionProbe neighborhoodReflection;
         public float hour=17;
         public bool overcast;
         public int quality=1;
@@ -15,7 +16,8 @@ namespace HelixCity
         void Start() { hour=configuration.startHour; SetQuality(quality); }
         public void SetQuality(int value)
         {
-            quality=Mathf.Clamp(value,0,2); Application.targetFrameRate=quality==2?60:30;
+            quality = Mathf.Clamp(value, 0, 2);
+            Application.targetFrameRate = quality == 2 && !Application.isMobilePlatform ? 60 : 30;
             QualitySettings.shadows=quality==0?UnityEngine.ShadowQuality.Disable:UnityEngine.ShadowQuality.All;
             QualitySettings.shadowDistance=quality==0?0:quality==1?65:120;
             QualitySettings.globalTextureMipmapLimit=quality==0?1:0;
@@ -39,6 +41,7 @@ namespace HelixCity
             RenderSettings.fogDensity=overcast?.00073f:.00023f;
             RenderSettings.fogColor=Color.Lerp(new Color(.025f,.045f,.09f),overcast?new Color(.36f,.4f,.45f):new Color(.57f,.67f,.76f),daylight);
             if (Camera.main) Camera.main.backgroundColor=RenderSettings.fogColor;
+            if (neighborhoodReflection) neighborhoodReflection.intensity = Mathf.Lerp(.045f, overcast ? .24f : .55f, daylight);
             if (plazaLights != null)
                 foreach (var fixture in plazaLights)
                     if (fixture) fixture.intensity = (1 - daylight) * (quality == 0 ? 0 : 4.5f);

@@ -2,6 +2,7 @@ Shader "Helix/Facade"
 {
     Properties
     {
+        [NoScaleOffset] _DaySky ("Remote sky reflection", 2D) = "black" {}
         _BaseColor("Glazing tint", Color) = (.23, .37, .43, 1)
         [HideInInspector] _Cull("Cull", Float) = 2
         [HideInInspector] _ZWrite("Depth write", Float) = 1
@@ -40,6 +41,7 @@ Shader "Helix/Facade"
                 half4 _BaseColor;
             CBUFFER_END
             half _HelixNight;
+            TEXTURE2D(_DaySky); SAMPLER(sampler_DaySky);
 
             Varyings FacadeVertex(Attributes v)
             {
@@ -77,6 +79,12 @@ Shader "Helix/Facade"
                 half3 reflection = reflect(-viewDirection, n);
                 half sky = saturate(reflection.y * 1.8h + .54h);
                 half3 reflectedColor = lerp(half3(.12h, .145h, .168h), half3(.48h, .60h, .71h), sky);
+                float2 panoramaUV = float2(frac(.73 - atan2(reflection.z, reflection.x) / TWO_PI),
+                    .5 + asin(clamp(reflection.y, -1, 1)) / PI);
+                half3 photographed = min(SAMPLE_TEXTURE2D_LOD(_DaySky, sampler_DaySky, panoramaUV, 3).rgb, 2.0h);
+                photographed = photographed * .74h / (1 + photographed * .60h);
+                reflectedColor = lerp(reflectedColor, photographed,
+                    smoothstep(.07h, .30h, reflection.y) * (1 - _HelixNight) * .78h);
                 half grazing = 1.0h - saturate(dot(viewDirection, n));
                 half horizon=1-smoothstep(.06h,.30h,abs(reflection.y));
                 reflectedColor+=horizon*half3(.075h,.097h,.118h);

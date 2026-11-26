@@ -1,6 +1,10 @@
 Shader "Helix/Estuary Sky"
 {
-    Properties { _Tint ("Horizon", Color) = (.45,.56,.65,1) }
+    Properties
+    {
+        _Tint ("Horizon", Color) = (.45,.56,.65,1)
+        [NoScaleOffset] _DaySky ("Photographed daylight", 2D) = "black" {}
+    }
     SubShader
     {
         Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
@@ -12,6 +16,7 @@ Shader "Helix/Estuary Sky"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float4 _Tint;
+            TEXTURE2D(_DaySky); SAMPLER(sampler_DaySky);
             float4 _HelixSun;
             float _HelixNight, _HelixCloud;
             struct Vertex { float4 position : SV_POSITION; float3 direction : TEXCOORD0; };
@@ -55,6 +60,13 @@ Shader "Helix/Estuary Sky"
                 float3 clouds=lerp(float3(.61,.67,.73),float3(.83,.84,.80),coverage);
                 clouds+=twilight*sunlight*float3(.20,.076,.02);
                 daylight=lerp(daylight,clouds,coverage*.92);
+                float2 panoramaUV = float2(frac(.73 - atan2(ray.z, ray.x) / TWO_PI),
+                    .5 + asin(clamp(ray.y, -1, 1)) / PI);
+                float3 photographed = min(SAMPLE_TEXTURE2D(_DaySky, sampler_DaySky, panoramaUV).rgb, 3.5);
+                photographed = photographed * .78 / (1 + photographed * .30);
+                float photoWeight = smoothstep(.015, .18, ray.y) * (1 - _HelixCloud * .88)
+                    * (1 - twilight * .65);
+                daylight = lerp(daylight, photographed, photoWeight);
                 float3 sky = lerp(daylight,float3(.027,.05,.102) + .045*(1-elevation),_HelixNight);
                 sky = lerp(sky, dot(sky, float3(.2126,.7152,.0722)) * float3(.9,1,1.07), _HelixCloud*.8);
                 sky += smoothstep(.9993,.99985,sunlight)*float3(1.8,1.28,.65)*(1-_HelixCloud*.90)*(1-_HelixNight);

@@ -18,9 +18,11 @@ public static class HelixPhase3Capture
     static bool metro;
     static bool urban;
     static bool production;
+    static bool artOverhaul;
+    const string ArtOverhaulKey = "Helix.Phase7.Capture";
     const string ProductionKey="Helix.Phase6.Capture";
     const string UrbanKey="Helix.Phase5.Capture";
-    static string Output => production ? "Screenshots/Phase6" : urban ? "Screenshots/Phase5" : metro ? "Screenshots/Phase4" : "Screenshots/Phase3";
+    static string Output => artOverhaul ? "Screenshots/Phase7" : production ? "Screenshots/Phase6" : urban ? "Screenshots/Phase5" : metro ? "Screenshots/Phase4" : "Screenshots/Phase3";
     static readonly Stack<IEnumerator> sequence = new();
     static AsyncOperation pendingScene;
     static int frame = -1;
@@ -33,6 +35,7 @@ public static class HelixPhase3Capture
             metro = SessionState.GetBool(MetroKey,false);
             urban = SessionState.GetBool(UrbanKey,false);
             production = SessionState.GetBool(ProductionKey,false);
+            artOverhaul = SessionState.GetBool(ArtOverhaulKey, false);
             timeout = EditorApplication.timeSinceStartup + 180;
             EditorApplication.update += Tick;
         }
@@ -43,9 +46,11 @@ public static class HelixPhase3Capture
     public static void RunNeighborhoods() => Begin(true,true);
     public static void RunProduction() => Begin(true,false,true);
 
-    static void Begin(bool captureMetro,bool captureUrban=false,bool captureProduction=false)
+    public static void RunArtOverhaul() => Begin(true, false, true, true);
+
+    static void Begin(bool captureMetro,bool captureUrban=false,bool captureProduction=false,bool captureArtOverhaul=false)
     {
-        metro = captureMetro; urban=captureUrban; production=captureProduction;
+        metro = captureMetro; urban=captureUrban; production=captureProduction; artOverhaul=captureArtOverhaul;
         if (!Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("Run the capture from a separate batch Editor.");
         if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
@@ -60,6 +65,7 @@ public static class HelixPhase3Capture
         SessionState.SetBool(MetroKey,metro);
         SessionState.SetBool(UrbanKey,urban);
         SessionState.SetBool(ProductionKey,production);
+        SessionState.SetBool(ArtOverhaulKey, artOverhaul);
         timeout = EditorApplication.timeSinceStartup + 180;
         EditorApplication.update += Tick;
         EditorApplication.EnterPlaymode();
@@ -103,6 +109,7 @@ public static class HelixPhase3Capture
         SessionState.EraseBool(MetroKey);
         SessionState.EraseBool(UrbanKey);
         SessionState.EraseBool(ProductionKey);
+        SessionState.EraseBool(ArtOverhaulKey);
         EditorApplication.update -= Tick;
         EditorApplication.Exit(code);
     }
@@ -262,6 +269,35 @@ public static class HelixPhase3Capture
         }
         camera.farClipPlane=6000;
         Shot(camera,"17-metropolis-unchanged-footprint",new Vector3(375,1330,-1660),new Vector3(-210,10,88),55);
+        if (artOverhaul) yield return CaptureArtDistrict(camera, environment, player);
+    }
+
+    static IEnumerator CaptureArtDistrict(Camera camera, EnvironmentController environment, PlayerExplorationController player)
+    {
+        camera.farClipPlane = 3400;
+        environment.SetQuality(2);
+        environment.hour = 15.4f;
+        var controller = player.GetComponent<CharacterController>();
+        controller.enabled = false;
+        player.transform.SetPositionAndRotation(new Vector3(72.4f, .30f, -49.1f), Quaternion.Euler(0, 45, 0));
+        controller.enabled = true;
+        for (int i = 0; i < 4; i++) yield return null;
+
+        Shot(camera, "18-intersection", new Vector3(69, 2.2f, -53.5f), new Vector3(94, 3.8f, -33), 63);
+        Shot(camera, "19-commercial-masonry", new Vector3(116, 2.2f, -52), new Vector3(96, 5.1f, -35), 61);
+        Shot(camera, "20-residential-street", new Vector3(-40, 2.3f, -67), new Vector3(-21, 6.3f, -88), 64);
+        Shot(camera, "21-financial-skyline", new Vector3(230, 48, -188), new Vector3(20, 90, 26), 56);
+        Shot(camera, "22-helix-tower", new Vector3(-138,124,-238), new Vector3(4,144,12), 65);
+        Shot(camera, "23-switchback-interior", new Vector3(1.9f, 1.9f, -39.5f), new Vector3(-2.8f, 1.05f, -27), 68);
+        Shot(camera, "24-street-shadows", new Vector3(-92, 1.6f, -53.5f), new Vector3(-100, 1.4f, -20), 65);
+        Shot(camera, "25-close-glazing", new Vector3(-19.5f, 3.5f, -72), new Vector3(-20.7f, 4.2f, -82), 45);
+        Shot(camera, "26-tower-plaza", new Vector3(14, 2.7f, -17), new Vector3(-5, 9.5f, 15), 68);
+        Shot(camera, "27-liberty-park", new Vector3(-100,3.3f,-137), new Vector3(-132,3.0f,-116), 66);
+        controller.enabled = false;
+        player.transform.SetPositionAndRotation(new Vector3(9.1f, 280.65f, 15.3f), Quaternion.Euler(0, 195, 0));
+        controller.enabled = true;
+        for (int i = 0; i < 3; i++) yield return null;
+        Shot(camera, "28-observation-roof-gameplay", new Vector3(12.1f,283.7f,24),new Vector3(6.6f,281.2f,15.5f),70);
     }
 
     static IEnumerator DetailAt(Vector2 point,List<SectorReference> loaded)

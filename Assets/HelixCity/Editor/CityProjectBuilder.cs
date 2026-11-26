@@ -43,9 +43,13 @@ public static class CityProjectBuilder
         errors.AddRange(urban.Validate());
         if(errors.Count>0) throw new InvalidOperationException(string.Join("\n",errors));
         ConfigurePipeline();
-        asphalt=UrbanMat("Asphalt", new Color(.21f,.22f,.23f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
+        var facades = new DowntownFacadeArt();
+        asphalt=UrbanMat("Asphalt", new Color(.77f,.78f,.80f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
+        UrbanMaterialTiles.ApplyScanned(asphalt, "asphalt_track", new Vector2(2.6f,2.6f));
         concrete=Mat("Concrete", new Color(.92f,.90f,.86f), "Helix/Urban Surface");
         UrbanMaterialTiles.ApplyScanned(concrete, "pavement_01", new Vector2(3.6f,3.6f));
+        var foundationConcrete=Mat("Weathered poured concrete", new Color(.73f,.72f,.69f), "Helix/Urban Surface");
+        UrbanMaterialTiles.ApplyScanned(foundationConcrete, "concrete_wall_008", new Vector2(4,4));
         trim=Mat("Structural steel",new Color(.18f,.21f,.23f));
         var glazing=new[] {
             Mat("Facade Atlantic",new Color(.23f,.37f,.43f),"Helix/Facade"),
@@ -70,12 +74,21 @@ public static class CityProjectBuilder
         var water = Mat("Estuary water",new Color(.041f,.15f,.19f),"Helix/Estuary Water");
         var ocean=Geometry.Box("Metropolitan estuary",world,new Vector3(0,MetroPlan.WaterLevel-.15f,0),new Vector3(20000,.3f,20000),water,false);
         MarkStatic(ocean); ocean.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Water;
-        var platform=Geometry.Box("Coastal platform",world,new Vector3(0,-2,0),new Vector3(400,4,400),concrete);
+        var platform=Geometry.Box("Coastal platform",world,new Vector3(0,-2,0),new Vector3(400,4,400),foundationConcrete);
         MarkStatic(platform); platform.AddComponent<SurfaceMetadata>().kind=SurfaceKind.Ground;
         var landscape = Mat("Metropolitan terrain", Color.white, "Helix/Metropolitan terrain");
         MetroLandscape.Place(world, landscape, water, urban);
         var riprap = UrbanMat("Estuary riprap", new Color(.43f,.41f,.37f), "Asphalt", new Vector2(2.7f,2.7f), .13f);
         RenderSettings.skybox=Mat("Estuary sky",Color.white,"Helix/Estuary Sky");
+        var photographedSky=AssetDatabase.LoadAssetAtPath<Texture2D>(Root+"Art/ThirdParty/PolyHaven/kloofendal_48d_partly_cloudy_1k.hdr");
+        if (!photographedSky) throw new InvalidOperationException("The scanned daylight sky is missing.");
+        RenderSettings.skybox.SetTexture("_DaySky", photographedSky);
+        EditorUtility.SetDirty(RenderSettings.skybox);
+        foreach (var facade in glazing)
+        {
+            facade.SetTexture("_DaySky", photographedSky);
+            EditorUtility.SetDirty(facade);
+        }
         var bark = UrbanMat("Avenue bark", new Color(.32f,.24f,.17f), "Asphalt", new Vector2(.64f,.95f), .11f);
         var avenueTrees = new AvenueTreeKit(bark);
         Roads(world,white,signalRed,signalAmber,signalGreen);
@@ -97,6 +110,7 @@ public static class CityProjectBuilder
         var cam=new GameObject("Main Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=3400; cam.fieldOfView=65; cam.clearFlags=CameraClearFlags.Skybox; cam.gameObject.AddComponent<AudioListener>();
         var cameraController=cam.gameObject.AddComponent<ThirdPersonCameraController>(); cameraController.target=player.transform; cameraController.input=input; movement.cameraRig=cam.transform;
         var env=new GameObject("Environment").AddComponent<EnvironmentController>(); env.sun=sun; env.configuration=config;
+        env.neighborhoodReflection = CreateNeighborhoodReflection(world, photographedSky);
         env.plazaLights=world.GetComponentsInChildren<Light>().Where(l=>l.type==LightType.Spot).ToArray();
         var ambience=new GameObject("District ambience").AddComponent<DistrictAmbience>();
         ambience.listener=player.transform;
@@ -141,6 +155,7 @@ public static class CityProjectBuilder
                     roofServices.Place(building, new Vector3(7, p.size.y + 40.24f, 5));
                 else if (p.shop && p.variant != 0)
                     roofServices.Place(building, new Vector3(-7, p.size.y + .24f, -3));
+                facades.Apply(building, p, i);
                 MarkStatic(building);
                 SceneManager.MoveGameObjectToScene(building,scene); building.transform.SetParent(sector.transform,true);
                 PrefabUtility.SaveAsPrefabAssetAndConnect(building,Root+$"Prefabs/Buildings/Building_{i:00}.prefab",InteractionMode.AutomatedAction);
@@ -172,6 +187,29 @@ public static class CityProjectBuilder
         AssetDatabase.Refresh();
         EnableInputSystem();
         Debug.Log("HELIX: Generated Downtown. Open Downtown scene and press Play. Run Helix/Validate Generated Project next.");
+    }
+    static ReflectionProbe CreateNeighborhoodReflection(Transform world, Texture2D panorama)
+    {
+        string path = DowntownFacadeArt.Output + "Daylight reflection.hdr";
+        if (!File.Exists(path) && !AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(panorama), path))
+            throw new IOException("Could not create the Downtown environment reflection texture.");
+        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        if (importer.textureShape != TextureImporterShape.TextureCube || importer.maxTextureSize != 512)
+        {
+            importer.textureShape = TextureImporterShape.TextureCube;
+            importer.generateCubemap = TextureImporterGenerateCubemap.AutoCubemap;
+            importer.maxTextureSize = 512;
+            importer.sRGBTexture = false;
+            importer.SaveAndReimport();
+        }
+        var probe = new GameObject("Downtown photographed environment").AddComponent<ReflectionProbe>();
+        probe.transform.SetParent(world, false);
+        probe.transform.localPosition = new Vector3(0, 36, 0);
+        probe.size = new Vector3(300, 100, 300);
+        probe.mode = ReflectionProbeMode.Custom;
+        probe.customBakedTexture = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
+        probe.intensity = .55f;
+        return probe;
     }
     static void ConfigurePipeline()
     {

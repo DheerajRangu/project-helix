@@ -1,15 +1,23 @@
-Poly Haven texture sources
+Poly Haven sources
 
-Brick Wall 001 (photography by Dimitrios Savva, processing by Rob Tuytel)
+Phase 7 authored facade geometry and materials (James Ray Cock)
+https://polyhaven.com/a/modular_urban_apartments_facade
+https://polyhaven.com/a/modular_factory_facade
+
+Phase 7 asphalt, concrete and HDR panorama
+https://polyhaven.com/a/asphalt_track
+https://polyhaven.com/a/concrete_wall_008
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy
+
+Retained brick and pavement scans
 https://polyhaven.com/a/brick_wall_001
-
-Pavement 01
 https://polyhaven.com/a/pavement_01
 
-Both texture sets are distributed under CC0 1.0.
+All included Poly Haven assets are distributed under CC0 1.0.
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
 
-This project includes the 1K JPG diffuse, OpenGL normal and packed ambient occlusion,
-roughness and metallic files for each set. Unity imports diffuse as sRGB,
-normal as a normal map and the packed file as linear data.
+The facades directory contains a subset of the 1K glTF kits exported to FBX
+with their authored UVs. The original atlas colours and OpenGL normals are
+retained. For URP Lit, ambient occlusion was unpacked to grayscale and the
+metallic map carries metallic in red and inverted roughness in alpha.
