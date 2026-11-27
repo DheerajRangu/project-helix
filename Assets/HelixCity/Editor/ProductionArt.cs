@@ -61,7 +61,7 @@ namespace HelixCity.EditorArt
             }
             finally
             {
-                Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(root);
             }
         }
 

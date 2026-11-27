@@ -34,12 +34,14 @@ namespace HelixCity
             float solarAngle = (hour - 6) * 15;
             sun.transform.rotation = Quaternion.Euler(Mathf.Max(12, Mathf.Sin(solarAngle * Mathf.Deg2Rad) * 58),
                 Mathf.Lerp(55, -50, Mathf.InverseLerp(6, 18, hour)), 0);
-            sun.intensity=Mathf.Lerp(.17f,overcast?.75f:1.32f,daylight);
-            sun.color=Color.Lerp(new Color(.43f,.56f,.85f),new Color(1,.88f,.71f),daylight);
-            RenderSettings.ambientLight=Color.Lerp(new Color(.26f,.32f,.46f),new Color(.61f,.65f,.72f),daylight);
+            Color daytimeSun = overcast ? new Color(.89f,.92f,.95f) : new Color(1,.93f,.80f);
+            Color daytimeAmbient = overcast ? new Color(.57f,.59f,.60f) : new Color(.64f,.66f,.68f);
+            sun.intensity=Mathf.Lerp(.16f,overcast?.62f:1.26f,daylight);
+            sun.color=Color.Lerp(new Color(.47f,.53f,.65f),daytimeSun,daylight);
+            RenderSettings.ambientLight=Color.Lerp(new Color(.22f,.24f,.30f),daytimeAmbient,daylight);
             RenderSettings.fog=true; RenderSettings.fogMode=FogMode.ExponentialSquared;
-            RenderSettings.fogDensity=overcast?.00073f:.00023f;
-            RenderSettings.fogColor=Color.Lerp(new Color(.025f,.045f,.09f),overcast?new Color(.36f,.4f,.45f):new Color(.57f,.67f,.76f),daylight);
+            RenderSettings.fogDensity=overcast?.00142f:.00044f;
+            RenderSettings.fogColor=Color.Lerp(new Color(.039f,.046f,.062f),overcast?new Color(.45f,.47f,.48f):new Color(.58f,.63f,.66f),daylight);
             if (Camera.main) Camera.main.backgroundColor=RenderSettings.fogColor;
             if (neighborhoodReflection) neighborhoodReflection.intensity = Mathf.Lerp(.045f, overcast ? .24f : .55f, daylight);
             if (plazaLights != null)
@@ -48,6 +50,7 @@ namespace HelixCity
             Shader.SetGlobalFloat("_HelixNight",1-daylight);
             Shader.SetGlobalVector("_HelixSun", -sun.transform.forward);
             Shader.SetGlobalFloat("_HelixCloud", overcast ? 1 : .32f);
+            Shader.SetGlobalFloat("_HelixDamp", overcast ? .85f : .16f);
             Shader.SetGlobalFloat("_HelixWaterQuality",quality);
             smoothed=Mathf.Lerp(smoothed,Time.unscaledDeltaTime,.04f); fps=1/Mathf.Max(.001f,smoothed);
         }

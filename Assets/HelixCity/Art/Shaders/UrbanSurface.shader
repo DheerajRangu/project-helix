@@ -9,6 +9,8 @@ Shader "Helix/Urban Surface"
         _SurfaceMap("Packed ambient occlusion, roughness, metallic", 2D) = "white" {}
         _TileMeters("Tile width and height in metres", Vector) = (2,2,0,0)
         _Smoothness("Smoothness", Range(0,1)) = .2
+        _Weathering("Weathering", Range(0,1)) = 0
+        _DampPatches("Damp patches", Range(0,1)) = 0
         [HideInInspector] _Cull("Cull", Float) = 2
     }
     SubShader
@@ -31,10 +33,13 @@ Shader "Helix/Urban Surface"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
             TEXTURE2D(_SurfaceMap); SAMPLER(sampler_SurfaceMap);
+            half _HelixDamp;
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 float4 _TileMeters;
                 half _Smoothness;
+                half _Weathering;
+                half _DampPatches;
             CBUFFER_END
 
             struct Attributes
@@ -67,6 +72,22 @@ Shader "Helix/Urban Surface"
                 return output;
             }
 
+            float SurfaceHash(float2 cell)
+            {
+                float3 q = frac(cell.xyx * float3(.1031, .11369, .13787));
+                q += dot(q, q.yzx + 19.19);
+                return frac((q.x + q.y) * q.z);
+            }
+
+            float SurfaceNoise(float2 p)
+            {
+                float2 cell = floor(p), f = frac(p);
+                f = f*f*(3-2*f);
+                float low = lerp(SurfaceHash(cell), SurfaceHash(cell + float2(1,0)), f.x);
+                float high = lerp(SurfaceHash(cell + float2(0,1)), SurfaceHash(cell + 1), f.x);
+                return lerp(low, high, f.y);
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 half3 normal = normalize(input.normal);
@@ -95,6 +116,17 @@ Shader "Helix/Urban Surface"
                 surface.smoothness = 1 - arm.g;
                 surface.metallic = arm.b;
                 #endif
+                UNITY_BRANCH if (_Weathering > .001h || _DampPatches > .001h)
+                {
+                    float2 position = float2(dot(input.world, tangent), dot(input.world, bitangent));
+                    half isGround = saturate(normal.y);
+                    half broad = SurfaceNoise(position * float2(.34, lerp(.18, .49, isGround)));
+                    half fine = SurfaceNoise(position * float2(2.8, lerp(.46, 1.7, isGround)) + 27);
+                    half grime = smoothstep(.39h, .80h, broad*.72h + fine*.28h);
+                    half damp = smoothstep(.52h,.83h,broad*.80h + fine*.20h) * _DampPatches * _HelixDamp * isGround;
+                    surface.albedo *= (1 - grime * _Weathering * .26h) * (1 - damp * .27h);
+                    surface.smoothness = lerp(surface.smoothness, .73h, damp*.66h);
+                }
                 surface.alpha = 1;
                 half4 color = UniversalFragmentPBR(lighting, surface);
                 return half4(MixFog(color.rgb, input.fog), 1);

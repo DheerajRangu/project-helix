@@ -9,7 +9,7 @@ namespace HelixCity
         [Range(0, 80)] public int pedestrians = 24;
         public float loadDistance = 180;
         public float unloadDistance = 250;
-        [Range(0, 24)] public float startHour = 17;
+        [Range(0, 24)] public float startHour = 15.75f;
         public float dayMinutes = 24;
         public float walkSpeed = 4.5f;
         public float sprintSpeed = 9;

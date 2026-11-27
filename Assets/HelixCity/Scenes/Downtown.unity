@@ -89683,6 +89683,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1205416530}
   - component: {fileID: 1205416529}
+  - component: {fileID: 2115008901}
   m_Layer: 0
   m_Name: Environment
   m_TagString: Untagged
@@ -89712,9 +89713,24 @@ MonoBehaviour:
   - {fileID: 1075442903}
   neighborhoodReflection: {fileID: 1668844201}
   hour: 17
-  overcast: 0
+  overcast: 1
   quality: 1
   fps: 0
+--- !u!114 &2115008901
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1205416528}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e59560bceba14975800fafbf80807adb, type: 3}
+  m_Name: ''
+  m_EditorClassIdentifier: ''
+  model: {fileID: 100100000, guid: 4d67a5bc94034699ad31c609949e2b05, type: 3}
+  atlas: {fileID: 2100000, guid: e20fd06457e54f38938a6e5b4f67ee04, type: 2}
+  layout: {fileID: 4900000, guid: ae405042b1944912aaeee700c7287a45, type: 3}
 --- !u!4 &1205416530
 Transform:
   m_ObjectHideFlags: 0

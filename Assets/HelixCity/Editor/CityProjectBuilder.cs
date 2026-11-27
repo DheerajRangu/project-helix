@@ -16,6 +16,7 @@ using UnityEngine.SceneManagement;
 public static class CityProjectBuilder
 {
     const string Root="Assets/HelixCity/";
+    const string InfillArt=Root+"Art/Production/SwitchbackInfill/";
     static Material asphalt, concrete, trim, accent, grass, metal;
     static readonly List<EditorBuildSettingsScene> buildScenes=new List<EditorBuildSettingsScene>();
     static Material Mat(string name, Color color, string shader="Universal Render Pipeline/Lit")
@@ -46,10 +47,14 @@ public static class CityProjectBuilder
         var facades = new DowntownFacadeArt();
         asphalt=UrbanMat("Asphalt", new Color(.77f,.78f,.80f), "Asphalt", new Vector2(1.4f,1.4f), .16f);
         UrbanMaterialTiles.ApplyScanned(asphalt, "asphalt_track", new Vector2(2.6f,2.6f));
+        asphalt.SetFloat("_Weathering", .64f);
+        asphalt.SetFloat("_DampPatches", .8f);
         concrete=Mat("Concrete", new Color(.92f,.90f,.86f), "Helix/Urban Surface");
         UrbanMaterialTiles.ApplyScanned(concrete, "pavement_01", new Vector2(3.6f,3.6f));
+        concrete.SetFloat("_Weathering", .42f);
         var foundationConcrete=Mat("Weathered poured concrete", new Color(.73f,.72f,.69f), "Helix/Urban Surface");
         UrbanMaterialTiles.ApplyScanned(foundationConcrete, "concrete_wall_008", new Vector2(4,4));
+        foundationConcrete.SetFloat("_Weathering", .48f);
         trim=Mat("Structural steel",new Color(.18f,.21f,.23f));
         var glazing=new[] {
             Mat("Facade Atlantic",new Color(.23f,.37f,.43f),"Helix/Facade"),
@@ -60,6 +65,7 @@ public static class CityProjectBuilder
         accent=Mat("Helix copper",new Color(.77f,.24f,.09f)); grass=Mat("Park",new Color(.18f,.29f,.14f)); metal=Mat("Metal",new Color(.28f,.32f,.34f));
         var white=Mat("Markings",new Color(.85f,.83f,.68f)); var brick=Mat("Brick", new Color(.96f,.90f,.86f), "Helix/Urban Surface");
         UrbanMaterialTiles.ApplyScanned(brick, "brick_wall_001", new Vector2(3,3));
+        brick.SetFloat("_Weathering", .50f);
         var shopEnamel = new[] {
             Mat("Orris forest green enamel", new Color(.22f,.40f,.29f)),
             Mat("Switchback oxblood enamel", new Color(.53f,.17f,.13f)),
@@ -110,6 +116,12 @@ public static class CityProjectBuilder
         var cam=new GameObject("Main Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=3400; cam.fieldOfView=65; cam.clearFlags=CameraClearFlags.Skybox; cam.gameObject.AddComponent<AudioListener>();
         var cameraController=cam.gameObject.AddComponent<ThirdPersonCameraController>(); cameraController.target=player.transform; cameraController.input=input; movement.cameraRig=cam.transform;
         var env=new GameObject("Environment").AddComponent<EnvironmentController>(); env.sun=sun; env.configuration=config;
+        env.overcast=true;
+        var infill=env.gameObject.AddComponent<SwitchbackInfill>();
+        infill.model=AssetDatabase.LoadAssetAtPath<GameObject>(InfillArt+"SwitchbackInfill.fbx");
+        infill.atlas=AssetDatabase.LoadAssetAtPath<Material>(InfillArt+"Switchback Atlas.mat");
+        infill.layout=AssetDatabase.LoadAssetAtPath<TextAsset>(InfillArt+"GeometryReport.json");
+        if (!infill.model || !infill.atlas || !infill.layout) throw new InvalidOperationException("The Switchback infill art is missing.");
         env.neighborhoodReflection = CreateNeighborhoodReflection(world, photographedSky);
         env.plazaLights=world.GetComponentsInChildren<Light>().Where(l=>l.type==LightType.Spot).ToArray();
         var ambience=new GameObject("District ambience").AddComponent<DistrictAmbience>();

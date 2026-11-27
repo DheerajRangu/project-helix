@@ -1,0 +1,11 @@
+# Switchback Avenue infill
+
+This is the first playable-scene art pass for a denser, weathered Helix City. Eight original buildings fill gaps in the developed blocks southeast and northwest of the central plaza. Their frontage faces the existing roads. The four building designs are Northline Hardware, Mercer Laundromat, Alder Grocer and Switchback Service Works. They share a 2048 × 1024 material atlas for masonry, painted trim, varied windows and original signage. The modeled storefronts are exterior shells.
+
+The checked-in `Downtown.unity` scene mounts the art on Play. `CityProjectBuilder.Generate` also wires it into regenerated scenes. Each building has a near mesh, a far mesh and simplified exterior collision. All eight buildings account for 72,084 triangles at near detail and 3,312 at far detail. The runtime component uses the exported layout and frontage markers to set scale and placement. The two new rows use existing developed blocks and stay clear of Liberty Park and the road lanes.
+
+Downtown now starts at 15:45 under overcast skies. Distance haze, lower-contrast daylight and ground-level material variation extend across the live city. The existing development weather and time controls still select clear skies and night. Asphalt dampness follows the overcast setting. The new geometry is concentrated in the two Switchback blocks.
+
+The Blender review includes five perspectives and a matched view of the avenue with the infill hidden. The surrounding Blender buildings, people and vehicles give scale context using Helix assets. The street images are Blender renders. The source is `Tools/Blender/SwitchbackInfill_Review.blend`. Rebuild the atlas with `bake_switchback_atlas.py`, then run `build_switchback_infill.py` in Blender from this repository.
+
+Blender reimport verified the 16 visual meshes, eight collision meshes, UVs, frontage headings and the clearance of every exported building from the road lanes and neighboring plot envelopes. The minimum planned clearance is 0.28 m beyond the padded neighboring plot envelope. The packed Blender review was reopened successfully. Unity still reported no valid local Editor license. Play Mode, shader rendering, the physics bake and Android profiling remain unverified.

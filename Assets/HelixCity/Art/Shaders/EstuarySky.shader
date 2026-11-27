@@ -48,7 +48,9 @@ Shader "Helix/Estuary Sky"
             {
                 float3 ray = normalize(i.direction);
                 float elevation = saturate(ray.y);
-                float3 daylight = lerp(_Tint.rgb, float3(.092,.25,.44), pow(elevation, .45));
+                float3 horizon = lerp(_Tint.rgb, float3(.41,.44,.46), _HelixCloud);
+                float3 highSky = lerp(float3(.12,.26,.39), float3(.31,.34,.36), _HelixCloud);
+                float3 daylight = lerp(horizon, highSky, pow(elevation, .45));
                 float twilight = 1 - smoothstep(.08,.7,abs(_HelixSun.y));
                 float sunlight = saturate(dot(ray, _HelixSun.xyz));
                 daylight += float3(.64,.22,.045) * twilight * pow(sunlight,8);
@@ -57,9 +59,9 @@ Shader "Helix/Estuary Sky"
                     +.16*CloudNoise(plane*4.62+11.7);
                 float coverage=smoothstep(lerp(.54,.34,_HelixCloud),lerp(.75,.63,_HelixCloud),cloudDensity);
                 coverage*=smoothstep(-.018,.22,ray.y);
-                float3 clouds=lerp(float3(.61,.67,.73),float3(.83,.84,.80),coverage);
+                float3 clouds=lerp(float3(.48,.50,.51),float3(.68,.69,.68),coverage);
                 clouds+=twilight*sunlight*float3(.20,.076,.02);
-                daylight=lerp(daylight,clouds,coverage*.92);
+                daylight=lerp(daylight,clouds,lerp(coverage*.89, .50 + .45*coverage, _HelixCloud));
                 float2 panoramaUV = float2(frac(.73 - atan2(ray.z, ray.x) / TWO_PI),
                     .5 + asin(clamp(ray.y, -1, 1)) / PI);
                 float3 photographed = min(SAMPLE_TEXTURE2D(_DaySky, sampler_DaySky, panoramaUV).rgb, 3.5);
