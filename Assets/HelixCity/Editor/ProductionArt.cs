@@ -41,27 +41,53 @@ namespace HelixCity.EditorArt
             importer.SaveAndReimport();
         }
 
-        public static GameObject Human(int kind)
+        public static GameObject Human(int kind) =>
+            BuildHuman(kind, Root + "Characters/HelixCharacter.fbx", false);
+
+        [MenuItem("Helix/Characters/Build Kael Voss candidate")]
+        public static void BuildKaelVoss()
         {
-            string path=Root+"Characters/HelixCharacter.fbx";
+            const string directory = Root + "Characters/KaelVoss/";
+            var root = BuildHuman(6, directory + "KaelVoss.fbx", true);
+            if (!root)
+                throw new FileNotFoundException("Import KaelVoss.fbx before building the candidate prefab.");
+
+            try
+            {
+                root.name = "Kael Voss";
+                if (!PrefabUtility.SaveAsPrefabAsset(root, directory + "KaelVoss.prefab"))
+                    throw new InvalidOperationException("Could not save the Kael Voss candidate prefab.");
+                AssetDatabase.SaveAssets();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        static GameObject BuildHuman(int kind, string path, bool isKael)
+        {
             var asset=AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if(!asset) return null;
             var visual=(GameObject)PrefabUtility.InstantiatePrefab(asset);
             var root=new GameObject(CivilianKit.Names[kind]);
             visual.transform.SetParent(root.transform,false);
             var height=visual.GetComponentsInChildren<SkinnedMeshRenderer>().Max(r=>r.bounds.size.y);
-            if(height>.2f) visual.transform.localScale*=1.80f/height;
+            if(height>.2f) visual.transform.localScale*=(isKael ? 1.82f : 1.80f)/height;
             var animator=visual.GetComponent<Animator>();
             if(!animator || !animator.avatar || !animator.avatar.isValid || !animator.avatar.isHuman)
                 throw new InvalidOperationException("The production character FBX did not import a valid Humanoid avatar.");
             animator.applyRootMotion=false;
             animator.cullingMode=AnimatorCullingMode.CullUpdateTransforms;
-            animator.runtimeAnimatorController=Controller(path);
+            animator.runtimeAnimatorController=Controller(isKael ? Root + "Characters/HelixCharacter.fbx" : path);
             visual.AddComponent<HumanoidMotion>();
             var lods=new List<Renderer>[] {new(),new(),new()};
             foreach(var renderer in visual.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                SetMaterials(renderer,kind,true);
+                if (isKael)
+                    renderer.sharedMaterials = renderer.sharedMaterials.Select(KaelMaterial).ToArray();
+                else
+                    SetMaterials(renderer,kind,true);
                 renderer.quality=SkinQuality.Bone4;
                 string name=renderer.name;
                 lods[name.Contains("LOD2")?2:name.Contains("LOD1")?1:0].Add(renderer);
@@ -79,6 +105,25 @@ namespace HelixCity.EditorArt
                 collider.radius=.23f; collider.height=1.8f; collider.center=Vector3.up*.9f;
             }
             return root;
+        }
+
+        static Material KaelMaterial(Material source)
+        {
+            if (!source)
+                return null;
+            string directory = Root + "Characters/KaelVoss/";
+            string path = directory + source.name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material)
+                return material;
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            if (source.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", source.GetColor("_BaseColor"));
+            else if (source.HasProperty("_Color"))
+                material.SetColor("_BaseColor", source.GetColor("_Color"));
+            material.SetFloat("_Smoothness", source.name.Contains("metal", StringComparison.Ordinal) ? .57f : .25f);
+            AssetDatabase.CreateAsset(material, path);
+            return material;
         }
 
         public static GameObject Vehicle(int kind)
@@ -111,7 +156,7 @@ namespace HelixCity.EditorArt
             return root;
         }
 
-        static AnimatorController Controller(string model)
+        internal static AnimatorController Controller(string model)
         {
             const string path=Root+"Characters/Locomotion.controller";
             var existing=AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
@@ -217,7 +262,7 @@ namespace HelixCity.EditorArt
             var importer=(ModelImporter)assetImporter;
             importer.importCameras=false;
             importer.importLights=false;
-            importer.importBlendShapes=false;
+            importer.importBlendShapes=assetPath.EndsWith("HC_CHAR_001_V2_KaelVoss_LOD0.fbx", StringComparison.Ordinal);
             importer.importAnimation=IsCharacter;
             importer.animationType=IsCharacter?ModelImporterAnimationType.Human:ModelImporterAnimationType.None;
             importer.avatarSetup=IsCharacter?ModelImporterAvatarSetup.CreateFromThisModel:ModelImporterAvatarSetup.NoAvatar;
