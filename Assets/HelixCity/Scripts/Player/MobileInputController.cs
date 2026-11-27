@@ -11,6 +11,7 @@ namespace HelixCity
         public bool Sprint { get; private set; }
         public bool Jump { get; private set; }
         public bool Ascend { get; private set; }
+        public bool Blocked { get; set; }
         Vector2 origin;
         int stick = -1;
         bool uiJump;
@@ -40,6 +41,13 @@ namespace HelixCity
         void OnDisable() => EnhancedTouchSupport.Disable();
         void Update()
         {
+            if (Blocked)
+            {
+                Move = Look = Vector2.zero;
+                Sprint = Jump = Ascend = uiJump = false;
+                stick = -1;
+                return;
+            }
             Move=Vector2.zero; Look=Vector2.zero; Ascend=uiJump; Jump=uiJump; uiJump=false; Sprint=uiSprint;
             var kb=Keyboard.current;
             if(kb!=null) {
@@ -67,7 +75,7 @@ namespace HelixCity
         }
         void OnGUI()
         {
-            if(!Application.isMobilePlatform) return;
+            if(!Application.isMobilePlatform || Blocked) return;
             GUI.Box(new Rect(35,Screen.height-170,130,130),"MOVE");
             if(stick>=0) GUI.Box(new Rect(origin.x+Move.x*60-20,Screen.height-origin.y-Move.y*60-20,40,40),"●");
             if(GUI.RepeatButton(new Rect(Screen.width-145,Screen.height-110,125,80),"JUMP")) QueueJump();

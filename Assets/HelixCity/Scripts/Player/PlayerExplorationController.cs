@@ -7,6 +7,7 @@ namespace HelixCity
     {
         public WorldConfiguration configuration;
         public Transform cameraRig;
+        public Vector3 respawnPosition = new Vector3(0, 3, -52);
         public bool flight;
         CharacterController controller;
         MobileInputController input;
@@ -23,7 +24,7 @@ namespace HelixCity
             if(flight && Debug.isDebugBuild) { vertical=input.Ascend?15:0; speed*=3; }
             else { if(controller.isGrounded && vertical<0) vertical=-2; if(input.Jump && controller.isGrounded) vertical=8; vertical-=22*Time.deltaTime; }
             controller.Move((motion*speed+Vector3.up*vertical)*Time.deltaTime);
-            if(transform.position.y < -15) Teleport(new Vector3(0,3,-52));
+            if(transform.position.y < -15) Teleport(respawnPosition);
         }
     }
 }

@@ -189,7 +189,8 @@ public static class CityProjectBuilder
         metro.Place(world,config.seed,refs,buildScenes,urban);
         streaming.sectors=refs.ToArray();
         EditorSceneManager.MarkSceneDirty(bootstrap); EditorSceneManager.SaveScene(bootstrap);
-        EditorBuildSettings.scenes=buildScenes.ToArray();
+        EditorBuildSettings.scenes=buildScenes.Concat(EditorBuildSettings.scenes.Where(scene =>
+            scene.path.StartsWith("Assets/ProjectRex/Scenes/", StringComparison.Ordinal))).ToArray();
         PlayerSettings.companyName="Helix Studio"; PlayerSettings.productName="Helix City";
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.helix.city");
