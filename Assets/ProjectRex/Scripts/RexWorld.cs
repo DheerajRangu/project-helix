@@ -19,14 +19,22 @@ namespace ProjectRex
         public GameObject[] showcasePeople;
         public TextAsset neighborhoodLayout, neighborhoodGeometry, neighborhoodFleet;
         public Material neighborhoodSigns;
+        public RexTraversalTuning traversal = new RexTraversalTuning();
+        [Range(48,180)] public float touchStickRadius = 80;
+        [Range(.65f,1.5f)] public float touchActionScale = 1;
+        [Range(0,70)] public float touchActionRightInset = 20;
+        [Range(0,70)] public float touchActionBottomInset = 20;
+        [Range(.04f,.35f)] public float touchLookSensitivity = .12f;
 
         public RexLayout Layout { get; private set; }
         public Transform Player { get; private set; }
+        public RexTraversalController Traversal { get; private set; }
         public Vector3 Spawn { get; private set; }
         public EnvironmentController Environment { get; private set; }
         public RexShowcase Showcase { get; private set; }
         public RexNeighborhood Neighborhood { get; private set; }
         public int ActiveTiles => chunks.Count;
+        public event System.Action<float> TileLoaded;
 
         sealed class Chunk
         {
@@ -107,10 +115,16 @@ namespace ProjectRex
             capsule.center = Vector3.up * .9f;
             capsule.stepOffset = .32f;
             var input = avatar.AddComponent<MobileInputController>();
-            var motor = avatar.AddComponent<PlayerExplorationController>();
-            motor.configuration = playerConfiguration;
-            motor.respawnPosition = Spawn;
-            Instantiate(explorerVisual, avatar.transform);
+            input.stickRadius=touchStickRadius;
+            input.actionScale=touchActionScale;
+            input.actionRightInset=touchActionRightInset;
+            input.actionBottomInset=touchActionBottomInset;
+            input.lookSensitivity=touchLookSensitivity;
+            var candidate=Resources.Load<GameObject>("RexKaelCandidate");
+            var posePivot=new GameObject("Kael visual").transform;
+            posePivot.SetParent(avatar.transform,false);
+            var character=Instantiate(candidate ? candidate : explorerVisual,posePivot);
+            RexCharacterAnimation.Bind(character,posePivot);
 
             var cameraObject = new GameObject("Rudrapur camera");
             cameraObject.transform.SetParent(transform, false);
@@ -125,7 +139,11 @@ namespace ProjectRex
             orbit.target = avatar.transform;
             orbit.input = input;
             orbit.distance = 5.2f;
-            motor.cameraRig = camera.transform;
+            orbit.SetStartHeading(0);
+            var effects=avatar.AddComponent<RexTraversalEffects>();
+            effects.Initialize(rain);
+            Traversal=avatar.AddComponent<RexTraversalController>();
+            Traversal.Initialize(this,traversal,orbit,effects);
             camera.transform.SetPositionAndRotation(Spawn + new Vector3(0, 1.65f, -orbit.distance), Quaternion.identity);
 
             var key = new GameObject("Rudrapur daylight").AddComponent<Light>();
@@ -139,14 +157,18 @@ namespace ProjectRex
             if (Showcase != null) gameObject.AddComponent<RexShowcaseLighting>().Initialize(this,camera);
             gameObject.AddComponent<RexWeather>().Initialize(this, camera, rain);
             gameObject.AddComponent<RexMapView>().Initialize(this);
+            if (Debug.isDebugBuild && Application.isMobilePlatform)
+                gameObject.AddComponent<RexPerformanceProbe>().Initialize(this);
         }
 
         void Update()
         {
+            if (!Player) return;
+
             var tile = Tile(RexLayout.Flat(Player.position));
             if (!InWorld(tile) || Player.position.y < Layout.seaLevel - 4)
             {
-                Player.GetComponent<PlayerExplorationController>().Teleport(Spawn);
+                Traversal.ResetAt(Spawn);
                 tile = Tile(Layout.spawn.Position);
             }
             if (tile != currentTile)
@@ -162,6 +184,21 @@ namespace ProjectRex
                 pending.RemoveAt(0);
                 Load(toLoad, Near(toLoad));
             }
+        }
+
+        public bool CollisionReady(Vector3 position)
+        {
+            var tile=Tile(RexLayout.Flat(position));
+            return InWorld(tile) && chunks.TryGetValue(tile,out var chunk) && chunk.near;
+        }
+
+        public void PredictTraversal(Vector3 position)
+        {
+            var tile=Tile(RexLayout.Flat(position));
+            if (!InWorld(tile) || !Near(tile) || CollisionReady(position)) return;
+            if (pending.Count>0 && pending[0]==tile) return;
+            pending.Remove(tile);
+            pending.Insert(0,tile);
         }
 
         Vector2Int Tile(Vector2 p) => new Vector2Int(Mathf.FloorToInt(p.x / Layout.tileSize), Mathf.FloorToInt(p.y / Layout.tileSize));
@@ -194,6 +231,7 @@ namespace ProjectRex
 
         void Load(Vector2Int tile, bool near)
         {
+            double start=Time.realtimeSinceStartupAsDouble;
             var chunk = new Chunk { root = new GameObject($"Rudrapur district tile {tile.x}, {tile.y}"), near = near };
             chunk.root.transform.SetParent(geography, false);
             float size = Layout.tileSize;
@@ -238,6 +276,7 @@ namespace ProjectRex
             Neighborhood?.Mount(chunk.root.transform,region,near);
             Release(tile);
             chunks.Add(tile, chunk);
+            TileLoaded?.Invoke((float)((Time.realtimeSinceStartupAsDouble-start)*1000));
         }
 
         void MarketPaths(Chunk chunk, Rect region)

@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace ProjectRex
 {
-    internal sealed class RexWeather : MonoBehaviour
+    public sealed class RexWeather : MonoBehaviour
     {
         static readonly string[] QualityLabels = {"Low","Medium","High"};
         static readonly string[] Forecasts={"Afternoon","Sunset","Night","Monsoon"};
@@ -14,6 +14,9 @@ namespace ProjectRex
         float nextThunder, thunderSound;
         int preset;
         float rainIntensity = .78f;
+
+        public bool RainPlaying => rain && rain.isPlaying;
+        public bool RainAudible => rainBed && rainBed.isPlaying && rainBed.volume>.01f;
 
         public void Initialize(RexWorld rex, Camera camera, Material material)
         {
@@ -79,7 +82,7 @@ namespace ProjectRex
         void LateUpdate()
         {
             if (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame)
-                Apply((preset+1)%Forecasts.Length);
+                SetPreset((preset+1)%Forecasts.Length);
             rain.transform.position=view.transform.position+Vector3.up*8f;
             var district=world.Layout.DistrictAt(RexLayout.Flat(world.Player.position)).id;
             if (market) market.volume=Mathf.MoveTowards(market.volume,district=="D05"?.34f:.04f,Time.deltaTime*.20f);
@@ -114,7 +117,7 @@ namespace ProjectRex
         void OnGUI()
         {
             if (rain && GUI.Button(new Rect(13,15,146,25),Forecasts[preset]+"  ·  Weather (T)"))
-                Apply((preset+1)%Forecasts.Length);
+                SetPreset((preset+1)%Forecasts.Length);
             if (world.Neighborhood == null) return;
 
             int quality=GUI.Toolbar(new Rect(13,46,184,25),world.Environment.quality,QualityLabels);
@@ -125,8 +128,10 @@ namespace ProjectRex
             rainIntensity=GUI.HorizontalSlider(new Rect(13,101,146,18),rainIntensity,.15f,1);
         }
 
-        void Apply(int next)
+        public void SetPreset(int next)
         {
+            if (next<0 || next>=Forecasts.Length || world==null) return;
+
             preset=next;
             world.Environment.hour=next==0?15.25f:next==1?17.65f:next==2?22.5f:14.2f;
             world.Environment.overcast=next==3;

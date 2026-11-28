@@ -38,7 +38,7 @@ namespace ProjectRex
         }
 
         [Serializable]
-        public sealed class Building { public string id, name; public float width, height, depth; }
+        public sealed class Building { public string id, name; public float x, z, width, height, depth; }
 
         [Serializable]
         public sealed class ColliderBox
@@ -131,7 +131,16 @@ namespace ProjectRex
                         var collision = new GameObject("Simplified exterior collision");
                         collision.transform.SetParent(obj.transform, false);
                         collision.transform.position = new Vector3(box.x, box.y, box.z);
-                        collision.AddComponent<BoxCollider>().size = new Vector3(box.sx, box.sy, box.sz);
+                        var bounds=collision.AddComponent<BoxCollider>();
+                        bounds.size=new Vector3(box.sx,box.sy,box.sz);
+                        foreach (var building in plan.buildings)
+                        {
+                            if (Mathf.Abs(building.x-box.x)>.04f || Mathf.Abs(building.z-box.z)>.04f ||
+                                Mathf.Abs(building.depth-box.sx)>.04f || Mathf.Abs(building.width-box.sz)>.04f)
+                                continue;
+                            collision.AddComponent<RexClimbable>().Initialize(building.id,bounds);
+                            break;
+                        }
                     }
                 }
                 else

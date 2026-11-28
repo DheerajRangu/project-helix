@@ -4,15 +4,16 @@ namespace ProjectRex
 {
     internal sealed class RexRollingWheels : MonoBehaviour
     {
-        Transform[] pivots;
-        RexNeighborhood.Wheel[] wheels;
+        [SerializeField] Transform[] pivots;
+        [SerializeField] float[] radii;
         Vector3 previousPosition;
         float travel;
 
         public void Initialize(Transform[] transforms, RexNeighborhood.Wheel[] references)
         {
             pivots = transforms;
-            wheels = references;
+            radii = new float[references.Length];
+            for (int i=0;i<references.Length;i++) radii[i]=references[i].radius;
         }
 
         void OnEnable() => previousPosition = transform.position;
@@ -25,7 +26,7 @@ namespace ProjectRex
 
             travel += Vector3.Dot(movement,transform.forward);
             for (int i=0;i<pivots.Length;i++)
-                pivots[i].localRotation = Quaternion.AngleAxis(Mathf.Repeat(travel/wheels[i].radius*Mathf.Rad2Deg,360),Vector3.right);
+                pivots[i].localRotation = Quaternion.AngleAxis(Mathf.Repeat(travel/radii[i]*Mathf.Rad2Deg,360),Vector3.right);
         }
     }
 }

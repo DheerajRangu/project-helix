@@ -15,7 +15,9 @@ internal static class KaelVossV2Prefab
     const string ExistingCharacter = "Assets/HelixCity/Art/Production/Characters/HelixCharacter.fbx";
 
     [MenuItem("Helix/Characters/Build Kael Voss V2 candidate")]
-    public static void Build()
+    public static void Build() => Build(Model + ".prefab");
+
+    internal static void Build(string destination)
     {
         var root = new GameObject("Kael Voss V2");
         try
@@ -60,7 +62,7 @@ internal static class KaelVossV2Prefab
             });
             group.RecalculateBounds();
 
-            if (!PrefabUtility.SaveAsPrefabAsset(root, Model + ".prefab"))
+            if (!PrefabUtility.SaveAsPrefabAsset(root, destination))
                 throw new InvalidOperationException("Unity could not save the Kael V2 candidate prefab.");
             AssetDatabase.SaveAssets();
         }

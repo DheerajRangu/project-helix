@@ -42,6 +42,7 @@ namespace ProjectRex
         readonly Dictionary<string, Mesh> streets, fleet;
         readonly Dictionary<string, Vehicle> vehicles = new Dictionary<string, Vehicle>();
         readonly Material surfaces, signs;
+        public IEnumerable<string> VehicleIds => vehicles.Keys;
         public IReadOnlyList<Vector3> ShopLamps { get; }
         Material wetRoad, rickshawFinish;
         bool raining;

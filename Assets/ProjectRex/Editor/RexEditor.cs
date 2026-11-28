@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace ProjectRex
 {
     internal static class RexEditor
     {
-        const string Scene = "Assets/ProjectRex/Scenes/Rudrapur.unity";
+        internal const string Scene = "Assets/ProjectRex/Scenes/Rudrapur.unity";
         const string Layout = "Assets/ProjectRex/Data/Rudrapur.json";
 
         [MenuItem("Project REX/Open Rudrapur")]
@@ -51,6 +52,54 @@ namespace ProjectRex
                 if (temporary) EditorSceneManager.CloseScene(scene,true);
             }
             Debug.Log($"Rudrapur verified {layout.districts.Length} districts, {layout.links.Length} roads and {layout.plots.Length} Bazaar Ward plots.");
+        }
+
+        [MenuItem("Project REX/Build Rudrapur Android development APK")]
+        public static void BuildAndroid()
+        {
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android))
+                throw new InvalidOperationException("Install the official Android Build Support, SDK, NDK and OpenJDK modules.");
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android &&
+                (Application.isBatchMode ||
+                 !EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android,BuildTarget.Android)))
+                throw new InvalidOperationException("Open this Editor with -buildTarget Android before building Rudrapur.");
+            RexPhase4Assets.BakeAndValidate();
+            Directory.CreateDirectory("Builds/ProjectRex");
+            var named=NamedBuildTarget.Android;
+            string identifier=PlayerSettings.GetApplicationIdentifier(named);
+            string product=PlayerSettings.productName;
+            var scripting=PlayerSettings.GetScriptingBackend(named);
+            var architecture=PlayerSettings.Android.targetArchitectures;
+            bool bundle=EditorUserBuildSettings.buildAppBundle;
+            bool timings=PlayerSettings.enableFrameTimingStats;
+            try
+            {
+                PlayerSettings.productName="PROJECT REX";
+                PlayerSettings.SetApplicationIdentifier(named,"com.projectrex.rudrapur");
+                PlayerSettings.SetScriptingBackend(named,ScriptingImplementation.IL2CPP);
+                PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
+                PlayerSettings.enableFrameTimingStats=true;
+                EditorUserBuildSettings.buildAppBundle=false;
+                var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes=new[] {Scene},
+                    target=BuildTarget.Android,
+                    locationPathName="Builds/ProjectRex/Rudrapur-Phase4-Development.apk",
+                    options=BuildOptions.Development | BuildOptions.CompressWithLz4
+                });
+                if (report.summary.result!=BuildResult.Succeeded)
+                    throw new InvalidOperationException($"Rudrapur Android build {report.summary.result} with {report.summary.totalErrors} errors.");
+                Debug.Log($"Rudrapur Android development build completed at {report.summary.outputPath}.");
+            }
+            finally
+            {
+                PlayerSettings.SetApplicationIdentifier(named,identifier);
+                PlayerSettings.productName=product;
+                PlayerSettings.SetScriptingBackend(named,scripting);
+                PlayerSettings.Android.targetArchitectures=architecture;
+                PlayerSettings.enableFrameTimingStats=timings;
+                EditorUserBuildSettings.buildAppBundle=bundle;
+            }
         }
 
         [MenuItem("Project REX/Build macOS development player")]

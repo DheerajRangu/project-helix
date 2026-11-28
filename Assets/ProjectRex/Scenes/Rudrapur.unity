@@ -186,6 +186,28 @@ MonoBehaviour:
   neighborhoodGeometry: {fileID: 4900000, guid: e4ab01c01a0c4609b978bc88c224c05f, type: 3}
   neighborhoodFleet: {fileID: 4900000, guid: 553b039f58b44d6e965e4ca85dd3e074, type: 3}
   neighborhoodSigns: {fileID: 2100000, guid: a1b93c6926da4244b8596c47a2481e05, type: 2}
+  traversal:
+    walk: 1.8
+    jog: 4.5
+    sprint: 7
+    superSprint: 18
+    acceleration: 22
+    braking: 28
+    superAcceleration: 16
+    gravity: 24
+    tapJumpHeight: 1.45
+    chargedJumpHeight: 12
+    chargeSeconds: 0.85
+    dashDistance: 12
+    dashSeconds: 0.32
+    wallSpeed: 10
+    wallSeconds: 3.5
+    wallReach: 1.1
+  touchStickRadius: 80
+  touchActionScale: 1
+  touchActionRightInset: 20
+  touchActionBottomInset: 20
+  touchLookSensitivity: 0.12
   monsoonAmbience: {fileID: 8300000, guid: 6dc4201a18cf40c289176fecba96906f, type: 3}
   monsoonThunder: {fileID: 8300000, guid: 2f13c5ba4a584be994b064a1698c850e, type: 3}
   showcasePeople:

@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 namespace ProjectRex
 {
-    internal sealed class RexNeighborhoodSignals : MonoBehaviour
+    public sealed class RexNeighborhoodSignals : MonoBehaviour
     {
         const float Junction = -466;
         readonly Transform[] lenses = new Transform[6];
@@ -13,6 +13,8 @@ namespace ProjectRex
         int current = -1;
 
         static int Phase => (int)Mathf.Repeat(Time.time,30) switch { <18 => 2, <21 => 1, _ => 0 };
+
+        public static bool IsRed => Phase==0;
 
         public static float AvenueSpeed(Vector2 position, Vector2 heading, float speed)
         {
