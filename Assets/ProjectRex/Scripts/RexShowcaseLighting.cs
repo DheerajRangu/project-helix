@@ -15,8 +15,9 @@ namespace ProjectRex
             new(889,7.75f,-411),new(899,7.75f,-392),new(922,7.75f,-413),new(922,7.75f,-393)
         };
 
-        readonly Light[] lamps = new Light[4];
-        readonly int[] nearest = new int[4];
+        readonly Light[] lamps = new Light[6];
+        readonly int[] nearest = new int[6];
+        Vector3[] fixtures;
         RexWorld world;
         VolumeProfile profile;
         ReflectionProbe probe;
@@ -25,6 +26,9 @@ namespace ProjectRex
         public void Initialize(RexWorld rex, Camera camera)
         {
             world = rex;
+            var locations = new System.Collections.Generic.List<Vector3>(Fixtures);
+            if (world.Neighborhood != null) locations.AddRange(world.Neighborhood.ShopLamps);
+            fixtures = locations.ToArray();
             camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             var volume = gameObject.AddComponent<Volume>();
             volume.isGlobal = true;
@@ -81,6 +85,7 @@ namespace ProjectRex
         void LateUpdate()
         {
             float daylight = Mathf.Clamp01(Mathf.Sin((world.Environment.hour-6)/24*Mathf.PI*2)*2);
+            int budget = world.Environment.quality==0 ? 0 : world.Environment.quality==2 && world.Neighborhood!=null ? 6 : 4;
             if (Time.unscaledTime>=refresh)
             {
                 refresh=Time.unscaledTime+.40f;
@@ -89,20 +94,24 @@ namespace ProjectRex
                 {
                     nearest[i]=-1;
                     float closest=70*70;
-                    for (int j=0;j<Fixtures.Length;j++)
+                    for (int j=0;j<fixtures.Length;j++)
                     {
                         bool used=false;
                         for (int k=0;k<i;k++) used|=nearest[k]==j;
-                        float distance=(Fixtures[j]-point).sqrMagnitude;
+                        float distance=(fixtures[j]-point).sqrMagnitude;
                         if (used || distance>=closest) continue;
                         nearest[i]=j;
                         closest=distance;
                     }
-                    if (nearest[i]>=0) lamps[i].transform.position=Fixtures[nearest[i]];
+                    if (nearest[i]>=0)
+                    {
+                        lamps[i].transform.position=fixtures[nearest[i]];
+                        lamps[i].range=nearest[i]<Fixtures.Length?12:7;
+                    }
                 }
             }
             for (int i=0;i<lamps.Length;i++)
-                lamps[i].intensity=nearest[i]<0 || world.Environment.quality==0?0:2.8f*(1-daylight);
+                lamps[i].intensity=nearest[i]<0 || i>=budget ? 0 : (nearest[i]<Fixtures.Length?2.8f:2.1f)*(1-daylight);
         }
 
         void OnDestroy()

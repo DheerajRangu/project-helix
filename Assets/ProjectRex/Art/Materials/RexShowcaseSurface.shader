@@ -6,6 +6,8 @@ Shader "Project REX/Bazaar PBR"
         [Normal] _BumpMap ("Tangent normals", 2D) = "bump" {}
         _SurfaceMap ("Metallic, occlusion and smoothness", 2D) = "white" {}
         [HideInInspector] _BaseColor ("Tint", Color) = (1,1,1,1)
+        [HideInInspector] _AutoFinish ("Rickshaw paint finish", Float) = 0
+        [HideInInspector] _WetOnly ("Monsoon-only surface", Float) = 0
         [HideInInspector] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -30,7 +32,7 @@ Shader "Project REX/Bazaar PBR"
             TEXTURE2D(_BaseMap);    SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);    SAMPLER(sampler_BumpMap);
             TEXTURE2D(_SurfaceMap); SAMPLER(sampler_SurfaceMap);
-            half _HelixNight, _HelixDamp;
+            half _HelixNight, _HelixDamp, _WetOnly, _AutoFinish;
 
             struct Attributes
             {
@@ -69,6 +71,7 @@ Shader "Project REX/Bazaar PBR"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                if (_WetOnly > .5h) clip(_HelixDamp - .37h);
                 half4 packed = SAMPLE_TEXTURE2D(_SurfaceMap, sampler_SurfaceMap, i.uv);
                 half3 normal = normalize(i.normal);
                 half3 tangent = normalize(i.tangent.xyz);
@@ -94,6 +97,14 @@ Shader "Project REX/Bazaar PBR"
                 surface.alpha = 1;
                 float2 tile = floor(i.uv*float2(8,4));
                 float slot = tile.x+8*tile.y;
+                if (_AutoFinish > .5h && (slot == 1 || slot == 30 || slot == 9))
+                {
+                    half3 paint = slot == 1 ? half3(.016h,.20h,.074h) : slot == 30 ? half3(.73h,.42h,.034h) : half3(.024h,.037h,.048h);
+                    surface.albedo = lerp(paint,surface.albedo,.08h);
+                    surface.smoothness = slot == 9 ? .82h : .66h;
+                    surface.metallic = slot == 9 ? .17h : .30h;
+                    input.normalWS = normalize(lerp(normal,input.normalWS,.16h));
+                }
                 if (slot == 23) surface.emission = surface.albedo*(_HelixNight*3.3h+.04h);
                 if (slot == 10)
                 {
@@ -106,6 +117,12 @@ Shader "Project REX/Bazaar PBR"
                     half damp = _HelixDamp * (.54h+.46h*cos(i.world.x*1.18+i.world.z*.34));
                     surface.albedo *= 1-damp*.17h;
                     surface.smoothness = lerp(surface.smoothness,.78h,damp);
+                }
+                if (_WetOnly > .5h)
+                {
+                    surface.albedo *= .74h;
+                    surface.smoothness = lerp(.75h,.94h,_HelixDamp);
+                    input.normalWS = normalize(lerp(normal,input.normalWS,.22h));
                 }
                 half4 color = UniversalFragmentPBR(input,surface);
                 return half4(MixFog(color.rgb,i.fog),1);

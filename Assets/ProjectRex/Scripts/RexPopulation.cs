@@ -104,15 +104,18 @@ namespace ProjectRex
             Color32[] paint={new Color32(213,154,45,35),new Color32(202,167,60,35),new Color32(194,140,48,45)};
             string[] streetFleet={"auto","sedan","hatchback","auto","van","suv","bus","truck"};
             string[] alleyFleet={"auto","scooter","auto","motorcycle","hatchback"};
+            string[] avenueFleet={"auto","scooter","sedan","motorcycle","bus","auto","hatchback","van"};
+
             for (int index=0;index<count;index++)
             {
                 bool bus=lane!=2 && index%7==6;
-                string[] fleet=lane==2?alleyFleet:streetFleet;
+                string[] fleet=lane==2?alleyFleet:lane>=3 && world.Neighborhood!=null?avenueFleet:streetFleet;
                 string vehicle=fleet[(index+lane*2)%fleet.Length];
                 var obj=new GameObject(world.Showcase != null ? $"Rudrapur {vehicle}" : bus?"Rudrapur city bus":"Rudrapur auto-rickshaw").transform;
                 obj.SetParent(holder,false);
                 Vector3 size;
-                if (world.Showcase != null) size=world.Showcase.MountVehicle(obj,vehicle);
+                if (world.Neighborhood != null) size=world.Neighborhood.MountVehicle(obj,vehicle);
+                else if (world.Showcase != null) size=world.Showcase.MountVehicle(obj,vehicle);
                 else
                 {
                     var batch=new RexMesh();
@@ -203,7 +206,7 @@ namespace ProjectRex
                 float gap=Mathf.Repeat(other.progress-agent.progress,agent.route.Length);
                 if (gap<21) speed*=Mathf.InverseLerp(8.2f,21,gap);
             }
-            return speed;
+            return world.Neighborhood == null ? speed : RexNeighborhoodSignals.AvenueSpeed(position,direction,speed);
         }
 
         void Position(Agent agent)

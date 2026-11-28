@@ -25,7 +25,7 @@ namespace ProjectRex
         [Serializable]
         public sealed class Group
         {
-            public string id, near, sign, far, farSign, collision;
+            public string id, near, sign, far, farSign, collision, wet;
             public float x, z;
             public ColliderBox[] boxes;
         }

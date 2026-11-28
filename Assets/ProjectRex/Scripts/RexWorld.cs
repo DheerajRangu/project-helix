@@ -12,17 +12,20 @@ namespace ProjectRex
         public WorldConfiguration locomotion;
         public GameObject explorerVisual, civilianVisual;
         public Material architecture, asphalt, pavement, signs, water, sky, rain;
-        public AudioClip marketAmbience, coastAmbience;
+        public AudioClip marketAmbience, coastAmbience, monsoonAmbience, monsoonThunder;
         public bool enablePopulation = true;
         public TextAsset showcaseLayout, showcaseGeometry, showcaseVehicles;
         public Material showcaseSurfaces, showcaseSigns;
         public GameObject[] showcasePeople;
+        public TextAsset neighborhoodLayout, neighborhoodGeometry, neighborhoodFleet;
+        public Material neighborhoodSigns;
 
         public RexLayout Layout { get; private set; }
         public Transform Player { get; private set; }
         public Vector3 Spawn { get; private set; }
         public EnvironmentController Environment { get; private set; }
         public RexShowcase Showcase { get; private set; }
+        public RexNeighborhood Neighborhood { get; private set; }
         public int ActiveTiles => chunks.Count;
 
         sealed class Chunk
@@ -61,6 +64,18 @@ namespace ProjectRex
                     return;
                 }
             }
+            if (Showcase != null && neighborhoodLayout)
+            {
+                try
+                {
+                    Neighborhood = new RexNeighborhood(neighborhoodLayout,neighborhoodGeometry,neighborhoodFleet,
+                        showcaseSurfaces,neighborhoodSigns);
+                }
+                catch (System.IO.InvalidDataException error)
+                {
+                    Debug.LogError($"Rudrapur Phase 3 assets are invalid: {error.Message}",this);
+                }
+            }
             playerConfiguration = Instantiate(locomotion);
             playerConfiguration.startHour = 15.25f;
             playerConfiguration.dayMinutes = 22;
@@ -76,6 +91,7 @@ namespace ProjectRex
             Load(currentTile, true);
             Requeue();
             SpawnExplorer();
+            if (Neighborhood != null) gameObject.AddComponent<RexNeighborhoodSignals>().Initialize(neighborhoodSigns);
             if (enablePopulation) gameObject.AddComponent<RexPopulation>().Initialize(this, civilianVisual);
         }
 
@@ -219,6 +235,7 @@ namespace ProjectRex
 
             if (near) MarketPaths(chunk, region);
             Showcase?.Mount(chunk.root.transform,region,near);
+            Neighborhood?.Mount(chunk.root.transform,region,near);
             Release(tile);
             chunks.Add(tile, chunk);
         }
@@ -351,6 +368,7 @@ namespace ProjectRex
             foreach (var tile in removed) Release(tile);
             if (waterMesh) Destroy(waterMesh);
             if (playerConfiguration) Destroy(playerConfiguration);
+            Neighborhood?.Dispose();
             Showcase?.Dispose();
         }
     }
