@@ -2,6 +2,18 @@
 
 Dimensions use metres unless marked as pixels. Newly authored assets and fictional business identifiers belong to the project. Reused materials keep their existing source attribution.
 
+## Phase 2 showcase additions
+
+| ID | Asset and source | Scale and placement | Materials, collision and detail | Status |
+| --- | --- | --- | --- | --- |
+| REX-BLD-01–30 | Original Blender building library from `showcase_buildings.py` and `build_showcase.py`. Individual names, frontages, depths, storeys and heights are in `Art/Buildings/BazaarAvenue_Layout.json`. | Two-to-seven storey buildings along both sides of the 180 m showcase. | Textured façade meshes, fitted exterior collision, two detail levels and separately authored roof access surfaces. | FBX and runtime payloads exported, native import pending. |
+| REX-TRF-01–09 | Original auto-rickshaw, motorcycle, scooter, hatchback, sedan, SUV, bus, van and truck from `showcase_street.py`. | 0.77–2.49 m wide and 1.96–8.25 m long. Dimensions in the showcase manifest. | Shared PBR atlas, two detail levels and separate gameplay boxes. | Mesh payloads exported, Play Mode motion pending. |
+| REX-MKT-01–10 | Original stalls assembled in `showcase_street.py` with baked multilingual graphics. | Individual stall widths 2.14–3.04 m. Twenty-four placements in the west court. | Canvas, shutters, baskets, metalware, crates and modeled goods. Counter boxes in the streamed scene. | Native collision pending. |
+| REX-UTL-01–07 | Original utility pole, wiring span, drain, three tree variants and asphalt-repair asset. | Approximately 6.7 m poles, 16 m cable span and 1.05 m drain. | Shared metal, plaster, bark, foliage and road tiles. Separate reusable payloads. | Exported. |
+| REX-PBR-002 | `Showcase_BaseColor`, `Showcase_Normal` and `Showcase_MetalAOGloss`. Original bake uses existing CC0 concrete, brick, asphalt and paving scans alongside authored tile patterns. | Three 2048 × 1024 maps with 32 padded tiles and a separate 1024 × 1024 sign sheet. | Metallic in red, occlusion in green, smoothness in alpha. Linear normal and packed maps. | Texture files and importer metadata checked offline. [Poly Haven asset license](https://polyhaven.com/license) |
+
+## Phase 1 and reused assets
+
 | ID | Asset and source | Scale and placement | Materials, collision and detail | Status |
 | --- | --- | --- | --- | --- |
 | REX-WLD-001 | Layout and terrain from `Rudrapur.json`, `RexLayout.cs` and `RexWorld.cs`. Original procedural work. | 8,000 × 8,000 m envelope, 500 m cells, 16 district centers. | 32 × 32 or 16 × 16 per tile with compatible boundary samples. MeshCollider on near ground. | Integrated, offline checked. |

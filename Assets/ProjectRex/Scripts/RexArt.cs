@@ -200,11 +200,12 @@ namespace ProjectRex
         }
 
         public static void Bazaar(RexLayout map, Rect tile, RexMesh paving, RexMesh props, RexMesh signs,
-            System.Action<Vector3,Vector3> counterCollision = null)
+            System.Action<Vector3,Vector3> counterCollision = null, bool skipWestMarket = false)
         {
             for (int site=0;site<map.markets.Length;site++)
             {
                 var court=map.markets[site];
+                if (skipWestMarket && court.x<960) continue;
                 if (!tile.Contains(court.Position)) continue;
                 Vector3 at=RexLayout.At(court.Position,map.Height(court.Position)+.039f);
                 paving.origin=at;
@@ -235,10 +236,12 @@ namespace ProjectRex
             for (int i=0;i<map.palms.Length;i++)
             {
                 var palm=map.palms[i];
+                if (skipWestMarket && palm.x<960) continue;
                 if (tile.Contains(palm.Position)) Palm(props,RexLayout.At(palm.Position,map.Height(palm.Position)+.04f),i);
             }
             foreach (var stop in map.busStops)
             {
+                if (skipWestMarket && RexShowcase.CoversAvenue(stop.Position)) continue;
                 if (!tile.Contains(stop.Position)) continue;
                 props.origin=signs.origin=RexLayout.At(stop.Position,map.Height(stop.Position)+.20f);
                 props.rotation=signs.rotation=Quaternion.Euler(0,stop.yaw,0);

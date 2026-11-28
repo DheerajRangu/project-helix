@@ -8,7 +8,8 @@ namespace ProjectRex
         static readonly Color32 Stripe = new Color32(213, 204, 176, 0);
         static readonly Color32 Centre = new Color32(206, 154, 68, 0);
 
-        public static void Bake(RexLayout map, Rect tile, bool near, RexMesh roads, RexMesh walks, RexMesh marks, RexMesh props)
+        public static void Bake(RexLayout map, Rect tile, bool near, RexMesh roads, RexMesh walks, RexMesh marks, RexMesh props,
+            bool showcase = false)
         {
             Rect work = Rect.MinMaxRect(tile.xMin - 14, tile.yMin - 14, tile.xMax + 14, tile.yMax + 14);
             foreach (var link in map.links)
@@ -67,7 +68,7 @@ namespace ProjectRex
                         Strip(marks,m0,m1,left,offset-.047f,offset+.047f,
                             Mathf.Lerp(h0,h1,.24f)+.017f,Mathf.Lerp(h0,h1,.55f)+.017f,Stripe);
                     }
-                    if (near && i%3==1)
+                    if (near && i%3==1 && (!showcase || !RexShowcase.CoversAvenue((p0+p1)*.5f)))
                     {
                         float side = i % 2 == 0 ? -1f : 1f;
                         Vector3 basePoint = RexLayout.At((p0+p1)*.5f + left * side * (half + 1.38f),(h0+h1)*.5f+.12f);

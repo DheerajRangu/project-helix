@@ -43,7 +43,7 @@ namespace ProjectRex
             public Animator animator;
             public Circuit route;
             public float progress, speed, targetSpeed, phase, height;
-            public bool car;
+            public bool car, crossing;
         }
 
         readonly List<Agent> agents=new List<Agent>();
@@ -62,6 +62,13 @@ namespace ProjectRex
             System.Array.Reverse(outer);
             CreateVehicles(new Circuit(outer,1.59f),7,1);
             CreateVehicles(new Circuit(inner,1.15f),6,2);
+            if (world.Showcase != null)
+            {
+                var avenue=new[] { Node("B20"),Node("B24"),Node("B44"),Node("B40") };
+                CreateVehicles(new Circuit(avenue,1.60f),6,3);
+                System.Array.Reverse(avenue);
+                CreateVehicles(new Circuit(avenue,1.60f),5,4);
+            }
             if (pedestrianPrefab)
             {
                 Walkers(pedestrianPrefab,845.28f,-461.9f,952.68f,-357.32f,8,0);
@@ -71,12 +78,22 @@ namespace ProjectRex
                 foreach (var court in world.Layout.markets)
                     for (int stand=1;stand<8;stand+=2)
                     {
-                        float x=court.x+(stand-3.5f)*5.7f;
-                        float z=court.z-8.33f;
+                        bool replaced=world.Showcase != null && world.Showcase.ReplacesWestMarket && court.x<960;
+                        float x=replaced?879+stand*3.92f:court.x+(stand-3.5f)*5.7f;
+                        float z=replaced?-411.5f:court.z-8.33f;
                         var space=new Circuit(new[] { new Vector2(x,z),new Vector2(x+.6f,z),
                             new Vector2(x+.6f,z-.45f),new Vector2(x,z-.45f) });
                         CreatePedestrian(pedestrianPrefab,space,0,0,.051f,stand,"Bazaar vendor");
                     }
+                if (world.Showcase != null)
+                {
+                    // Use the two marked crosswalks on either side of the existing junction.
+                    var crossing=new Circuit(new[] {new Vector2(952.6f,-474),new Vector2(967.3f,-474),
+                        new Vector2(967.3f,-458),new Vector2(952.6f,-458)});
+                    for (int i=0;i<4;i++)
+                        CreatePedestrian(pedestrianPrefab,crossing,crossing.Length*(i+.17f)/4,
+                            1.12f,.09f,i*7.7f,"Crossing pedestrian",true);
+                }
             }
         }
 
@@ -85,26 +102,36 @@ namespace ProjectRex
         void CreateVehicles(Circuit circuit,int count,int lane)
         {
             Color32[] paint={new Color32(213,154,45,35),new Color32(202,167,60,35),new Color32(194,140,48,45)};
+            string[] streetFleet={"auto","sedan","hatchback","auto","van","suv","bus","truck"};
+            string[] alleyFleet={"auto","scooter","auto","motorcycle","hatchback"};
             for (int index=0;index<count;index++)
             {
                 bool bus=lane!=2 && index%7==6;
-                var batch=new RexMesh();
-                if (bus) Bus(batch);
-                else RexArt.Rickshaw(batch,paint[(index+lane)%paint.Length]);
-                var obj=new GameObject(bus?"Rudrapur city bus":"Rudrapur auto-rickshaw").transform;
+                string[] fleet=lane==2?alleyFleet:streetFleet;
+                string vehicle=fleet[(index+lane*2)%fleet.Length];
+                var obj=new GameObject(world.Showcase != null ? $"Rudrapur {vehicle}" : bus?"Rudrapur city bus":"Rudrapur auto-rickshaw").transform;
                 obj.SetParent(holder,false);
-                var mesh=batch.Build(obj.name);
-                meshes.Add(mesh);
-                obj.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-                obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=world.architecture;
+                Vector3 size;
+                if (world.Showcase != null) size=world.Showcase.MountVehicle(obj,vehicle);
+                else
+                {
+                    var batch=new RexMesh();
+                    if (bus) Bus(batch);
+                    else RexArt.Rickshaw(batch,paint[(index+lane)%paint.Length]);
+                    var mesh=batch.Build(obj.name);
+                    meshes.Add(mesh);
+                    obj.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=world.architecture;
+                    size=bus?new Vector3(2.4f,3f,8.1f):new Vector3(1.4f,1.72f,2.4f);
+                }
                 var collider=obj.gameObject.AddComponent<BoxCollider>();
-                collider.center=new Vector3(0,bus?1.52f:.86f,0);
-                collider.size=bus?new Vector3(2.4f,3f,8.1f):new Vector3(1.4f,1.72f,2.4f);
+                collider.center=Vector3.up*(size.y*.5f);
+                collider.size=size;
                 var body=obj.gameObject.AddComponent<Rigidbody>();
                 body.isKinematic=true;
                 body.useGravity=false;
                 var agent=new Agent { transform=obj, route=circuit, progress=circuit.Length*(index+.21f)/count,
-                    car=true,targetSpeed=bus?6.2f:7.8f,height=.087f };
+                    car=true,targetSpeed=size.z>5.9f?6.2f:7.8f,height=.087f };
                 agents.Add(agent);
                 Position(agent);
             }
@@ -119,13 +146,20 @@ namespace ProjectRex
                     1.19f+(index%4)*.13f,.20f,index*5.2f+order,"Bazaar pedestrian");
         }
 
-        void CreatePedestrian(GameObject visual,Circuit route,float progress,float speed,float height,float phase,string name)
+        void CreatePedestrian(GameObject visual,Circuit route,float progress,float speed,float height,float phase,string name,
+            bool crossing=false)
         {
+            var wardrobe=world.showcasePeople;
+            if (world.Showcase != null && wardrobe != null && wardrobe.Length>0)
+            {
+                var variant=wardrobe[Mathf.Abs(Mathf.RoundToInt(phase*3.9f+progress))%wardrobe.Length];
+                if (variant) visual=variant;
+            }
             var pedestrian=Instantiate(visual,holder);
             pedestrian.name=name;
             foreach (var collider in pedestrian.GetComponentsInChildren<Collider>()) collider.enabled=false;
             var agent=new Agent { transform=pedestrian.transform, animator=pedestrian.GetComponentInChildren<Animator>(),
-                route=route,progress=progress,targetSpeed=speed,height=height,phase=phase };
+                route=route,progress=progress,targetSpeed=speed,height=height,phase=phase,crossing=crossing };
             agents.Add(agent);
             Position(agent);
         }
@@ -158,6 +192,13 @@ namespace ProjectRex
 
             foreach (var other in agents)
             {
+                if (other.crossing && other.transform.gameObject.activeSelf)
+                {
+                    Vector2 walker=RexLayout.Flat(other.transform.position)-position;
+                    float ahead=Vector2.Dot(walker,direction);
+                    float offset=Mathf.Abs(walker.x*direction.y-walker.y*direction.x);
+                    if (ahead>=0 && ahead<8 && offset<1.75f) speed*=Mathf.InverseLerp(2.0f,8,ahead);
+                }
                 if (!other.car || other==agent || agent.route!=other.route) continue;
                 float gap=Mathf.Repeat(other.progress-agent.progress,agent.route.Length);
                 if (gap<21) speed*=Mathf.InverseLerp(8.2f,21,gap);

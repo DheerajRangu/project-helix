@@ -39,6 +39,7 @@ namespace ProjectRex
                     !world.architecture || !world.asphalt || !world.pavement || !world.signs ||
                     !world.water || !world.sky || !world.rain || !world.marketAmbience || !world.coastAmbience)
                     throw new InvalidOperationException("The Rudrapur scene has an unassigned resource.");
+                if (world.showcaseLayout) RexPhase2Assets.ValidateScene(world);
             }
             finally
             {

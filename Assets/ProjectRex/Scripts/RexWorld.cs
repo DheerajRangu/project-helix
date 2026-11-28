@@ -14,11 +14,15 @@ namespace ProjectRex
         public Material architecture, asphalt, pavement, signs, water, sky, rain;
         public AudioClip marketAmbience, coastAmbience;
         public bool enablePopulation = true;
+        public TextAsset showcaseLayout, showcaseGeometry, showcaseVehicles;
+        public Material showcaseSurfaces, showcaseSigns;
+        public GameObject[] showcasePeople;
 
         public RexLayout Layout { get; private set; }
         public Transform Player { get; private set; }
         public Vector3 Spawn { get; private set; }
         public EnvironmentController Environment { get; private set; }
+        public RexShowcase Showcase { get; private set; }
         public int ActiveTiles => chunks.Count;
 
         sealed class Chunk
@@ -47,6 +51,16 @@ namespace ProjectRex
             }
 
             Layout = RexLayout.Read(cityData);
+            if (showcaseLayout)
+            {
+                try { Showcase = new RexShowcase(showcaseLayout,showcaseGeometry,showcaseVehicles,showcaseSurfaces,showcaseSigns); }
+                catch (System.IO.InvalidDataException error)
+                {
+                    Debug.LogError($"Bazaar Avenue assets are invalid: {error.Message}",this);
+                    enabled=false;
+                    return;
+                }
+            }
             playerConfiguration = Instantiate(locomotion);
             playerConfiguration.startHour = 15.25f;
             playerConfiguration.dayMinutes = 22;
@@ -106,6 +120,7 @@ namespace ProjectRex
             Environment = gameObject.AddComponent<EnvironmentController>();
             Environment.sun = key;
             Environment.configuration = playerConfiguration;
+            if (Showcase != null) gameObject.AddComponent<RexShowcaseLighting>().Initialize(this,camera);
             gameObject.AddComponent<RexWeather>().Initialize(this, camera, rain);
             gameObject.AddComponent<RexMapView>().Initialize(this);
         }
@@ -174,7 +189,7 @@ namespace ProjectRex
             var footpath = new RexMesh();
             var marking = new RexMesh();
             var props = new RexMesh();
-            RexTransport.Bake(Layout, region, near, road, footpath, marking, props);
+            RexTransport.Bake(Layout, region, near, road, footpath, marking, props, Showcase != null);
             Mount(chunk, road, asphalt, near, "Roads");
             Mount(chunk, footpath, pavement, near, "Footpaths");
             Mount(chunk, marking, architecture, false, "Road markings");
@@ -182,9 +197,11 @@ namespace ProjectRex
             var buildings = new RexMesh();
             var lettering = new RexMesh();
             var stairs = new RexMesh();
-            foreach (var plot in Layout.plots)
+            for (int index=0;index<Layout.plots.Length;index++)
             {
+                var plot = Layout.plots[index];
                 if (!region.Contains(plot.Position)) continue;
+                if (Showcase != null && Showcase.ReplacesPlot(index)) continue;
                 float height = Layout.Height(plot.Position) + .11f;
                 bool fullFacade = near && RexArt.UseDetail(Layout, plot);
                 RexArt.Building(plot, height, fullFacade, buildings, lettering);
@@ -201,6 +218,7 @@ namespace ProjectRex
             }
 
             if (near) MarketPaths(chunk, region);
+            Showcase?.Mount(chunk.root.transform,region,near);
             Release(tile);
             chunks.Add(tile, chunk);
         }
@@ -211,7 +229,8 @@ namespace ProjectRex
             var props=new RexMesh();
             var signsMesh=new RexMesh();
             RexArt.Bazaar(Layout,region,court,props,signsMesh,(position,size) =>
-                AddBox(chunk.root.transform,"Market counter collision",position,size,Quaternion.identity));
+                AddBox(chunk.root.transform,"Market counter collision",position,size,Quaternion.identity),
+                Showcase != null && Showcase.ReplacesWestMarket);
             Mount(chunk,court,pavement,false,"Paved market courts");
             Mount(chunk,props,architecture,false,"Market stalls, palms and bus shelters");
             Mount(chunk,signsMesh,signs,false,"Market and bus shelter signage");
@@ -332,6 +351,7 @@ namespace ProjectRex
             foreach (var tile in removed) Release(tile);
             if (waterMesh) Destroy(waterMesh);
             if (playerConfiguration) Destroy(playerConfiguration);
+            Showcase?.Dispose();
         }
     }
 }
